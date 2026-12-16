@@ -28,4 +28,4 @@ python -m tools.patching.build_aap_geometry /path/to/ilmG25.conf ilmG25.geometry
 24/24 host tests passed, no skips, with original files. Nine new tests include an instruction-subset execution model with mocked native API calls; not native ARM runtime. LLVM ARM disassembly confirms emitted instructions. readelf confirms appended RX segment and retained original mappings. No flashable image or vehicle changes.
 
 ## Single release scope
-Android Auto negotiation, compositor and HMI, optional native Performance Pages backport subject to donor compatibility. Gen3 donor B66 (119.001.009) or B68 (119.002.011) is absent; do not invent telemetry, import external-screen projects, or replace the OS. No donor compatibility is yet established.
+Android Auto negotiation, compositor and HMI, optional native Performance Pages backport subject to donor compatibility. At the time of this candidate, the Gen3 donor was absent. B66 was subsequently extracted; see [donor evidence](B66_Backport.md). Direct binary compatibility is not established; do not invent telemetry, import external-screen projects, or replace the OS.

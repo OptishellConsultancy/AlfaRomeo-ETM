@@ -40,3 +40,14 @@ Fresh host test result (2026-12-16): existing binary patch engine unit tests 7/7
 ## Adaptive Android Auto candidate (offline)
 
 The version-specific [builder](tools/patching/build_adaptive_aap.py) now generates an adaptive bcm_aap executable from the exact original. It selects the existing 720p profile only for the 1280x480 framebuffer and reuses the selected resolution member for decoder dimensions. 15/15 host tests passed including actual binary checks, ARM disassembly and exact original rollback. See [implementation evidence](docs/Adaptive_AAP_090.000.061.md). Crop, HMI sidebar, target loader/runtime, phone negotiation and supported package/recovery qualification remain outstanding. No flashable firmware is produced.
+
+## B66 donor-backed qualification
+
+The Gen3 B66 comparison establishes dual-profile negotiation, accepted-profile stream
+reconfiguration and a dynamic video-size event. The existing A90 generators remain
+historical offline candidates, not a complete implementation of this mechanism.
+See [donor evidence and observation contract](docs/B66_Backport.md).
+Run the offline checker with
+`python -m tools.qualification.check_aap_session observations.json`.
+It checks independently observed negotiation, stream geometry, crop ownership and HMI
+mode transitions; it does not capture observations or qualify vehicle runtime.

@@ -9,3 +9,11 @@ Historical CL02–CL13 reports are archived in this directory. Static findings a
 - Resolve supported installation and recovery procedures and signed firmware/application integrity requirements before any deployment.
 
 No target execution or deployment has been verified. CL14–CL15 detailed evidence is not yet archived.
+
+## B66 donor findings (2026-12-16)
+
+B66 has now been extracted and compared. See [B66 donor-backed backport](B66_Backport.md).
+The Gen3 implementation requires accepted-profile reconfiguration; CL16 must no longer
+assume the advertised enum is the selected profile. The offline observation checker
+qualifies the geometry sequence only. Native callback ABI, decoder reconfiguration,
+HMI routing, and independent Performance Pages telemetry remain implementation gates.
