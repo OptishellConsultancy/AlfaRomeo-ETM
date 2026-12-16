@@ -35,4 +35,8 @@ Baseline: original 090.000.061, not either historical fixed-wide manifest. The e
 
 Acceptance: both physical screen modes, actual phone configuration and H264 SPS, pixel-exact usable rectangle (no sidebar, stretching, lost active content or duplicate crop), correct startup/reconnect/exit and focus, rotary/back controls, audio, CarPlay, camera priority and notifications. Distinguish host model, ARM execution and target runtime evidence. Installation and recovery gates remain unchanged.
 
-Fresh host test result (2026-12-16): existing binary patch engine unit tests 7/7 passed against main at 8d6902ba1a7c57190038c0e7224f86c6dfc75ae2. These tests cover patch mechanics, not Android Auto behavior. The adaptive executable, crop and HMI edits remain unimplemented; no new firmware binary has been generated.
+Fresh host test result (2026-12-16): existing binary patch engine unit tests 7/7 passed against main at 8d6902ba1a7c57190038c0e7224f86c6dfc75ae2. These tests cover patch mechanics, not Android Auto behavior. At that commit the adaptive executable, crop and HMI edits were unimplemented.
+
+## Adaptive Android Auto candidate (offline)
+
+The version-specific [builder](tools/patching/build_adaptive_aap.py) now generates an adaptive bcm_aap executable from the exact original. It selects the existing 720p profile only for the 1280x480 framebuffer and reuses the selected resolution member for decoder dimensions. 15/15 host tests passed including actual binary checks, ARM disassembly and exact original rollback. See [implementation evidence](docs/Adaptive_AAP_090.000.061.md). Crop, HMI sidebar, target loader/runtime, phone negotiation and supported package/recovery qualification remain outstanding. No flashable firmware is produced.
