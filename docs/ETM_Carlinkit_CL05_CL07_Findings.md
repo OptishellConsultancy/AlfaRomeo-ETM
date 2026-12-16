@@ -1,0 +1,43 @@
+# ETM / Carlinkit — CL05–CL07 static geometry investigation
+Date: 16 December 2026
+Objective: native 1280 × 480 Android Auto on the wide Alfa Romeo Giulia display. Read-only investigation, no installation or firmware modification.
+
+## Evidence identity and extraction
+- Original ETM package: ETM_SW_A90.zip, 2019-04-19; GIORGIO_L1_19163A.090_000_061.bin, 1,479,547,218 bytes, MD5 effa07ebd112066f08416c911af6e002 (matches supplied MD5).
+- Restored 14 multipart volumes and checked all 21 DATABLOCK SHA256 values in ETM_FFC.xml against the concatenated declared binary segments: 21/21 matched. This is integrity comparison, not signature authentication.
+- Gzip streams extracted without executing target binaries. LOW ext image swfl_0000225d: SHA256 70d8b53e180879be24d13ba550e08a4028443c92d67ff30cf27613bb77b8bf34. HIGH swfl_0000225e: 855d0d2f19b1ab1b8ca748a2a07edcae14d1a7bf00f4ad1864894e224e09023a. Common HMI swfl_0000225f: ccfeea0a0a4f550ad27860c496679ae2f0cc52881acf99695e2facf7bb01136e. Runtime root filesystem UBI swfl_00002465: cef530336d25e82a22e7ba1af7f7e2285fa0e90a53fb93bf350dd437c5b8a80e. Read-only ext extent parser and UBI/UBIFS node parser (CRC-validated nodes, LZO via host libavutil).
+- LOW/HIGH /aap/bin/bcm_aap identical SHA256 c467bc7a0e5c2cfde23ea2b9e302ce79cf5606f5f9f188a61888f588af7ecc59, ELF ARM EABI5, ARM-state disassembly via LLVM 19. Addresses below are ELF virtual addresses, not file offsets.
+- LOW/HIGH /media/lib/libh264streaming.so.0.1 identical SHA256 a1edeb511d25e474125998753b480d286c7f6997aa9057ecf8a264f140017815.
+
+## CL05 — protocol geometry and adapter reference
+Google's standard video profiles and margin semantics permit 1280 × 720 encoded with total horizontal margin 0 and vertical margin 240: 120 pixels top and bottom, resulting in 1280 × 480 usable content. This is a candidate, not a runtime ETM capture.
+- Related CPC200-CCPA (A15W, not U2AW) public research: https://github.com/lvalen91/CPC200-CCPA_resources/blob/8656af1cc8d26fefcb64effd9169aaaa38a6b4c0/documentation/06_Reference/binary_analysis/ARMAndroidAuto.md ; verified document blob 379646b8097d8a72c881b3a18cf61b81401f0960.
+- Its reported analysis of ARMAndroidAuto_rx.bin at 0x3a8a0 selects minimum standard tier containing AndroidAutoWidth/Height, computes each total margin as tier minus configured size, and reads /tmp/screen_dpi. IPC gLinkParam dimensions used if config unavailable. Reported runtime example 1920×768 → 1920×1080 with 312 vertical margin (and a separate example 1920×630 → 450 margin). This corroborates 1280×480 → 720p + vertical margin 240 by deduction, not by U2AW runtime evidence.
+- The related-model protocol descriptor analysis states HU_SAFEAREA_INFO and HU_VIEWAREA_INFO are CarPlay-specific for the main screen; Android Auto dimensions have a separate configuration path. Source: https://github.com/lvalen91/CPC200-CCPA_resources/blob/main/documentation/README.md (2026-06-13).
+- The already unpacked binary itself was not located in published accessible files; cited report and logs are third-party evidence, not independently verified U2AW disassembly. Exact 2025 U2AW ARMAndroidAuto remains packed; no integrity bypass or unknown code execution attempted. The producer path for /tmp/screen_resolution and /tmp/screen_dpi was independently verified in the 2024 U2AW fakeiOSDevice in CL02–CL04. The exact U2AW consumers and coordinate mapping are unresolved.
+
+## CL06 — native ETM advertised profile
+- C_BCM_AAP_Sink::Init at 0x155040 constructs C_BCM_AAP_Video_Sink. Constructor at 0x161244–0x161254 sets member +24 = 1. At 0x155120 calls C_BCM_AAP_Video_Sink::Init.
+- At 0x160d1c–0x160d58 calls VideoSink::addSupportedConfiguration(int,int,int,int,int,int,int) at 0x2b7504. Registers and outgoing stack establish args (1,1,0,0,160,0,10000), excluding this. ARM direct branch scan across executable .text found this single call to the method and a single direct call to Init.
+- The first int is codec resolution enum (1 → 800×480, 2 → 1280×720, 3 → 1920×1080, as directly shown by codecResolutionToPixels at 0x2b7120–0x2b7188).
+- At 0x2b7560–0x2b7568 maps input 60 to enum 1, any other value to enum 2 (30 FPS per linked protocol reference). Subsequent assignments at 0x2b75a0–0x2b75d8 bind margin width, height, DPI, additional depth and aspect E4.
+- Confirmed protobuf fields from exported field-number constants and SerializeWithCachedSizes at 0x22c330–0x22c400. Effective fields: (1) codec_resolution=1, (2) frame_rate=2, (3) width_margin=0, (4) height_margin=0, (5) density=160, (6) decoder_additional_depth=0, (8) pixel_aspect_ratio_e4=10000. Viewing distance field 7 not part of this call.
+- VideoSink::addDiscoveryInfo at 0x2b718c copies profile vector to service discovery; 0x2b72a8–0x2b734c transfers the profile fields. Thus static evidence identifies advertised profile, not the actual negotiated H264 transport observed at runtime.
+
+## CL07 — decoder, compositor and HMI (four independent size owners)
+- In C_BCM_AAP::HandleUsbAoapDeviceReady, 0x14cf90–0x14cfb8 calls h264StreamingInit with surface ID 30, x=0, y=0, width=800, height=480, flag=1 and final pointer. PLT 0x13a0f0 / GOT relocation 0x34f654 resolves to h264StreamingInit.
+- libh264streaming.so.0.1 h264StreamingInit at 0xbbc8 captures width in r9, height from caller stack at [sp,#248] after prologue. At 0xc320–0xc3bc applies those to video/x-h264 caps (width field string VA 0x1b6c4, height VA 0x1b6bc). At 0xc900–0xc914 passes the same width/height and x/y to gst_video_overlay_set_render_rectangle. These are both input and output geometry from one caller value; simply widening it would not correctly represent 1280×720 input and 1280×480 output.
+- /etc/systemd/system/aap.service ExecStart=/opt/aap/bin/bcm_aap. /etc/systemd/system/LayerManagerControl.service starts /usr/bin/LayerManagerControl script from /etc/xdg/weston/ilm.conf. The latter is a UBIFS symlink to ilmG25.conf (direct inode inline data).
+- /etc/xdg/weston/ilmG25.conf: layer 300 created 800 480; surface 30 destination 0 0 800 480. CarPlay layer 320 is created at screensize, surface 32 destination fullscreen 0. Config SHA256 b7d4e303c5e3f2b4f3825a76ae1acbd9fa67206da35e7f5ec582a047bff7878e.
+- /carplay/etc/airplay_notouchpad.conf documents dynamic 800/1280 width × 480 height, maxFPS 30, knob HID. This is distinct CarPlay geometry.
+- /data/HTML5/css/projection/projection.css: projection left area 1280; bigscreen AA right placeholder visible, absolute right=0, width=480, height=480; not an actual AA frame. /data/HTML5/html/projection/androidauto.html declares androidautoRightPlaceholder.
+- Input: C_BCM_AAP_Sink::SendPointerEvent at 0x152d68 calls C_BCM_AAP_Input_Source::SendPointerEvent. At 0x14e5e8 calls InputSource::reportTouch (0x223300), with coordinate arrays forwarded unchanged at this boundary. populateTouchEvent at 0x222628–0x222658 copies array values to protocol pointer fields, no scaling here. The full upstream coordinate source, negotiated touch capability/dimensions, rotary/back behaviour and applicable crop-coordinate convention still require investigation.
+
+## Engineering implication
+The candidate is not a stretch of 800×480. Separate native physical display detection, protocol acquisition (1280×720 with 240 vertical margin on wide displays), coded-frame decoding, correctly cropped content, and 1280×480 presentation. Retain factory 800×480 behaviour on smaller displays. The decoder interface currently couples H264 caps and render rectangle and therefore needs particular analysis. Validate the crop before any attempt to change a target: expected content y=[120,600) if phone supplies symmetric letterbox. Keep DPI, aspect, input coordinates, audio, rotary controls and driving-related restrictions consistent; do not change unrelated behaviour.
+
+## Remaining gates
+1. Obtain an already unpacked model-appropriate U2AW reference or independently authorized read-only trace; no bypass. Exact 2025 file consumers and input geometry still unknown.
+2. Trace physical display size detection and CarPlay's dynamic geometry source, the H264 pipeline and crop capability, and input service discovery/coordinate generation. Determine how wide vs small configuration is detected.
+3. Test the candidate in an offline or authorized recoverable bench environment: verify advertised and accepted profile, SPS decoded size and visible crop, no clipping/stretching, input alignment, rotary/back and audio, small-display regression, supported install/recovery.
+4. Deployment remains blocked: no firmware modification, flashing, signing/integrity bypass or runtime execution carried out.
