@@ -21,3 +21,18 @@ The binary patch engine requires exact input/output SHA-256 and original bytes, 
 ## Production patch direction
 
 The two fixed-wide manifests under patches/090.000.061 are historical experiments, not installation candidates. Supersede them with a coordinated adaptive patch against the original binary. Reuse existing VideoSink configuration, display detection and IVI geometry mechanisms. Preserve 800×480 behaviour. Original ARM inspection confirms resolution member initialization at 0x161240/0x161254, configuration registration at 0x160d58, and independent decoder constants at 0x14cf94/0x14cfac. bcm_aap has no direct ioctl import; cross-process display detection integration must be established before binary changes. No adaptive patch is yet qualified.
+
+## Coordinated full-screen implementation plan
+
+Baseline: original 090.000.061, not either historical fixed-wide manifest. The existing ILM candidate is [ilmG25-fullscreen.diff](patches/090.000.061/ilmG25-fullscreen.diff).
+
+1. Recover and hash-check the original executable, streaming library, ILM configuration and HMI projection files. Establish the authoritative native screen-size source accessible to bcm_aap before changing instructions. Reuse factory display detection semantics; on unsupported or failed detection retain the factory profile.
+2. Extend the existing VideoSink selection: 800x480 retains enum 1, 30 fps, zero margins and factory decoder dimensions. Candidate 1280x480 display uses enum 2 (1280x720), 30 fps, horizontal margin zero and total vertical margin 240. Preserve other configuration arguments. Confirm phone negotiation and selection semantics; do not assume a requested profile is accepted.
+3. Drive H264 initialization from the selected/accepted coded profile, not a separate fixed size. Establish callback and initialization ordering and retain session lifecycle. Keep coded dimensions and visible dimensions distinct.
+4. Use existing screen-sized ILM layer and destination commands. Qualify one crop owner: source (0,120,1280,480) only if the presented buffer is 1280x720 and the negotiated margins are symmetric. Otherwise qualify the existing video pipeline's output geometry and do not crop twice. Validate sink overlay rectangle and layer dimensions.
+5. Suppress only androidautoRightPlaceholder during confirmed wide full-screen AA projection. Preserve original HMI visibility, popup, camera, notification and input/focus ownership; retain all small-panel and CarPlay paths. If the existing placeholder state needs a native indication, propagate the selected/accepted projection mode rather than relying solely on cached DOM width.
+6. Generate reversible, hash-guarded edits against the originals once branch and register lifetimes, profile selection and crop ownership are established. Verify modified instructions by disassembly and original restoration by SHA256.
+
+Acceptance: both physical screen modes, actual phone configuration and H264 SPS, pixel-exact usable rectangle (no sidebar, stretching, lost active content or duplicate crop), correct startup/reconnect/exit and focus, rotary/back controls, audio, CarPlay, camera priority and notifications. Distinguish host model, ARM execution and target runtime evidence. Installation and recovery gates remain unchanged.
+
+Fresh host test result (2026-12-16): existing binary patch engine unit tests 7/7 passed against main at 8d6902ba1a7c57190038c0e7224f86c6dfc75ae2. These tests cover patch mechanics, not Android Auto behavior. The adaptive executable, crop and HMI edits remain unimplemented; no new firmware binary has been generated.
