@@ -1,0 +1,38 @@
+# ETM / Carlinkit — CL08–CL10 geometry and inputs
+Date: 16 December 2026
+Scope: original ETM 090.000.061, read-only extraction and ARM static analysis; synthetic host video test. Continues CL05–CL07. No target binary executed, firmware modified or deployed.
+
+## CL08 — Existing display detection
+- Source: HIGH /carplay/bin/vmostAuxInCarPlay, SHA256 a6ba9b2b11ce9ca36e567a4af93715bc4be412d95120d0e3aaa84339cc7332b8.
+- HWCapabilities::GetScreenResolution() 0xad8bc–0xadb0c: getenv("FRAMEBUFFER"), fallback /dev/fb0, open at 0xad90c; ioctl at 0xad920 with request 0x4600 (FBIOGET_VSCREENINFO). Reads xres and tests 1280 or 800. Returns configured height 480 and physical dimensions 210×78 mm (wide) or 142×85 mm (small). Unknown width/query failure is not a valid detected configuration. These physical sizes are firmware constants, not measurements.
+- CarPlayVideoController constructor calls the detector at 0xba044, copies four values to session fields +464…476 at 0xba064. Screen property setup at 0x96198–0x9636c refers to widthPixels, heightPixels, widthPhysical, heightPhysical. At 0xb9c80–0xb9c84 loads detected pixel dimensions; 0xb9d20–0xb9d40 passes width, height, x=0, y=0, surface 32 into h264StreamingInit.
+- Weston config sets FRAMEBUFFER=/dev/fb1; shared media environment does not specify FRAMEBUFFER. Actual service-specific framebuffer at runtime remains to be confirmed; do not assume every framebuffer reports physical display dimensions.
+- Implication: native ETM already has a small/wide detection mechanism for CarPlay; use equivalent validated geometry selection for AA, retaining 800×480 for small display. Do not hard-code wide globally.
+
+## CL09 — Decoder/crop capability
+- Original rootfs /usr/lib/gstreamer-1.0/libgstvideocrop.so (gst-plugins-good 1.8.1) SHA256 798d2f62a361e8f733a3fd50149d4369766b947c3496950e7c3a74cc8510311a; raw-video caps contain NV12, I420, among other formats; supports top/bottom/left/right crop properties.
+- Original rootfs /usr/lib/gstreamer-1.0/libgstvpu.so (imx-gst1.0-plugin-4.1.4) SHA256 82a83f06bda3b2dcad28f4d09038495e786430f37a82a0eecd4000d44dfb332a; vpudec, H264 input, NV12/I420 raw formats; strings include raw size ranges accommodating 1280×720. Strings establish declared capability, not hardware performance or negotiated memory features.
+- /media/etc/gstreamer/registry.arm.bin, SHA256 696593c356c9efc8231f091ae6944554ebfe686948e0fcb98984c2a94bfd3bd4, contains registered-name strings vpudec, videocrop, and imxvideoconvert_ipu; target environment sets GST_REGISTRY_UPDATE=no and uses this registry. Library libh264streaming.so strings include h264parse, vpudec, imxvideoconvert_ipu, imxeglvivsink, waylandsink, but not videocrop. No proof factory pipeline already crops.
+- CL07 identified one width/height pair for encoded caps and render rectangle. Wide AA requires these dimensions to be independent. Candidate decoded-frame crop: top=120, bottom=120, left/right=0, only if the source supplies the expected symmetric margins on a 1280×720 encoded frame. Presentation 1280×480 with no geometric stretch. Apply logically exactly once; validate SPS cropping and phone margin semantics to avoid double crop. No crop on small display.
+- Synthetic x86 host test (GStreamer 1.26.2, ffmpeg/libx264 generated H264 Baseline, openh264dec, I420, videocrop). Compare output with exact byte slices of independently decoded uncropped Y/U/V planes:
+  - PASS 1280×720 → 1280×480, 120+120 crop; 921600 bytes; SHA256 0c718929576bf6950fda206f59430d954bb2003f07d251957e811e56a0c2800f.
+  - PASS 800×480 → 800×480, no crop; 576000 bytes; SHA256 a36260cce6bb5dc92c4aa99e90840ba05072201244e04f42ee87de333577a3d9.
+  - 2/2 cases, exact pixel equality, repeated successfully. Not the ETM's GStreamer version, VPU, zero-copy memory path, real phone or compositor; performance and negotiation still unknown.
+
+## CL10 — Input domains
+- Common /bin/hmi_uinput SHA256 17acb01ad26fa53df511f03b43ef39364b3ac9507d7d1020932f7ab2b29c355d.
+- bcm_aap SHA256 c467bc7a0e5c2cfde23ea2b9e302ce79cf5606f5f9f188a61888f588af7ecc59. C_BCM_AAP_Input_Source constructor initializes capability flags, including touchscreen and touchpad, to zero at 0x14e0a4–0x14e0ac. Init scans USB devices at 0x14e3d8–0x14e424; for packed identifier 0x41118765 it enables touchpad at 0x14e450 and writes logical dimensions 1023×1023, physical 40×40, navigation flag 0 (0x14e438–0x14e460).
+- InputSource::addDiscoveryInfo 0x222884 checks separate touchscreen (+17) and touchpad (+32) flags. Touchpad fields transferred at 0x22299c–0x2229e4. This is a separate touchpad protocol service, not a display-pixel touchscreen; other hardware configurations are not ruled out.
+- Upstream source traced: uinput::ctrl::Ctrl_Rotary_Touch::ProcessMessage calls State_X<CoordinatesStruct>::setValue (0x7c868) at 0x795e0 and 0x7998c on G_pstateRotaryTouchCoordinates (0x146ed0). Checks value 1024 and can reuse previous coordinates in 0x79954–0x79978. View_AndroidAuto::HandleCoordinates_AA_Notification (0x669e4) reads its three state fields at 0x66a74–0x66a7c and calls input proxy at 0x66ae0; named SendDPADTouchPointerEventAsync callbacks/proxy symbols confirm D-pad-specific path.
+- C_BCM_AAP_Input_Source::SendDPadPointerEvent (0x14e674) computes 1023-y at 0x14e6f4/0x14e700 and calls InputSource::reportTouchPad (0x2233e8) at 0x14e724. Preserve touchpad coordinate domain and Y inversion.
+- SendRotaryEvent (0x14e944) reports relative input at 0x14e9d0 to InputSource::reportRelative (0x22317c). No display-resolution dependency at that boundary. Ordinary SendPointerEvent (0x14e4fc) calls reportTouch (0x223300) at 0x14e5e8, passing coordinates without scaling at this boundary. Touchscreen or external pointer geometry and back-button behaviour still require separate validation.
+- Implication: do not add a 120-pixel crop translation or wide-display pixel scaling to the rotary/physical touchpad path.
+
+## Candidate architecture and remaining gates
+1. Detect actual physical display geometry (reuse verified CarPlay mechanism where applicable). Small factory path unchanged.
+2. Wide: advertise Android Auto 720p, 30 FPS, zero total horizontal margin and 240 total vertical margin, with DPI and aspect verified separately. This is a candidate derived from the protocol fields and related adapter evidence, not a captured negotiated phone profile.
+3. Separate decoder coded dimensions from output dimensions; validate frame and crop metadata. Confirm target VPU→crop→sink compatible raw caps/memory layout and sustained frame timing.
+4. Select Weston layer 300 and surface 30 destination based on actual physical display; remove the AA placeholder only for the wide, active full-screen projection case. Preserve CarPlay layer 320 and unrelated UI. Static code alone does not prove correct mode transitions.
+5. Preserve touchpad/relative rotary and provide correct coordinate domain for any actual screen-pointer path. Verify back, buttons, media/audio, focus, projection exit, and both panel variants.
+6. Next investigation: inspect original LayerManagerControl and HMI projection lifecycle for dynamic layer geometry, visibility, and focus interactions. Trace display detection and crop paths in an authorized bench/runtime only after recovery and supported installation plan. Exact U2AW 2025 ARMAndroidAuto consumer analysis remains unresolved; no packed-binary integrity bypass.
+7. No modification or deployment authorized or attempted.
