@@ -1,0 +1,10 @@
+/firmware/
+/extracted/
+/evidence/
+*.bin
+*.img
+*.so
+*.so.*
+*.7z*
+*.zip
+__pycache__/
