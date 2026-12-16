@@ -1,0 +1,16 @@
+{
+  "original_sha256": "950ac97a217f0b11e3bf5e90d986ac295d8bece1a9ec8dce04fa95638ab5650f",
+  "patched_sha256": "4fafb234090e23a5a79d9af56b7549664aeca196df92068041caa04c6dcf8dad",
+  "edits": [
+    {
+      "offset": 1298324,
+      "before": "1e0ea0e3",
+      "after": "2d0ea0e3"
+    },
+    {
+      "offset": 1298348,
+      "before": "323ea0e3",
+      "after": "053ca0e3"
+    }
+  ]
+}
