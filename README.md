@@ -7,3 +7,13 @@ Target firmware: 090.000.061. Preserve 800×480 display compatibility, CarPlay, 
 Status: offline investigation. No vehicle deployment or runtime qualification completed.
 
 See AGENTS.md for engineering rules and docs/ for research evidence.
+
+## Offline tests
+
+From the repository root, with Python 3:
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+The binary patch engine requires exact input/output SHA-256 and original bytes, rejects overlapping or unequal-length edits, supports reversal, and creates a new output file only. Synthetic tests do not qualify the actual ETM patch. Do not install modified firmware before target-specific offline qualification and supported recovery are established.
