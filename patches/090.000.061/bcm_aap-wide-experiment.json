@@ -1,0 +1,26 @@
+{
+  "original_sha256": "c467bc7a0e5c2cfde23ea2b9e302ce79cf5606f5f9f188a61888f588af7ecc59",
+  "patched_sha256": "950ac97a217f0b11e3bf5e90d986ac295d8bece1a9ec8dce04fa95638ab5650f",
+  "edits": [
+    {
+      "offset": 1379620,
+      "before": "00c0a0e3",
+      "after": "f0c0a0e3"
+    },
+    {
+      "offset": 1379632,
+      "before": "0c30a0e1",
+      "after": "0030a0e3"
+    },
+    {
+      "offset": 1379648,
+      "before": "181094e5",
+      "after": "0210a0e3"
+    },
+    {
+      "offset": 1379664,
+      "before": "08c08de5",
+      "after": "08308de5"
+    }
+  ]
+}
