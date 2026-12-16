@@ -1,0 +1,20 @@
+--- a/etc/xdg/weston/ilmG25.conf
++++ b/etc/xdg/weston/ilmG25.conf
+@@ -15,7 +15,7 @@
+ wait_init
+ create s_layer 100 screensize 0
+ create s_layer 200 screensize 0
+-create layer 300 800 480
++create s_layer 300 screensize 0
+ create s_layer 320 screensize 0
+ set layer 100 visibility 1
+ #set layer 200 visibility 1
+@@ -48,7 +48,7 @@
+ wait surface 30
+ wait layer 300
+ #set surface 30 source originsize
+-set surface 30 destination region 0 0 800 480
++set surface 30 destination fullscreen 0
+ set surface 30 visibility 1
+ set layer 300 render order 30
+ return
