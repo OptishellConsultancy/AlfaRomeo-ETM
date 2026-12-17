@@ -17,3 +17,8 @@ The Gen3 implementation requires accepted-profile reconfiguration; CL16 must no 
 assume the advertised enum is the selected profile. The offline observation checker
 qualifies the geometry sequence only. Native callback ABI, decoder reconfiguration,
 HMI routing, and independent Performance Pages telemetry remain implementation gates.
+
+A90 selection-probe milestone: native callback/vector ABI recovered;
+[a read-only accepted-profile lookup and diagnostic generator](A90_Accepted_Profile_Probe.md)
+now has instruction-level host emulation and real-original regression
+checks. Stream reconfiguration and HMI notification are still pending.

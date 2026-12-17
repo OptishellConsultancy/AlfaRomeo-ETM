@@ -51,3 +51,8 @@ Run the offline checker with
 `python -m tools.qualification.check_aap_session observations.json`.
 It checks independently observed negotiation, stream geometry, crop ownership and HMI
 mode transitions; it does not capture observations or qualify vehicle runtime.
+
+The [A90 accepted-profile probe](docs/A90_Accepted_Profile_Probe.md)
+resolves the configuration index in the native factory vector and logs
+the classified profile without changing advertisement or decoder behavior.
+It is a separate offline candidate; native reconfiguration remains pending.
