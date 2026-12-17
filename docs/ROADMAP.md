@@ -74,3 +74,10 @@ ticket cleanup remain unchanged. Full offline regression: 107/107.
 Full service startup, hardware scheduling, decoder, display and
 phone negotiation still require a recovery-capable factory bench. Do not
 enable dual advertisement or deploy based on this evidence.
+
+Isolated dual-registration experiment: the [ARM fixture](A90_Dual_Registration_Experiment.md)
+executes actual stock registration and vector growth with a private
+experimental hook and verifies accepted-index lookup for wide-first and
+small-only offers. No production builder is changed. The hardware gate
+above remains open; Stage 1 remains unchanged and dual advertisement
+remains disabled. Full offline regression: 114/114, zero failures or skips.
