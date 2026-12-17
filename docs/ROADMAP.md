@@ -56,10 +56,11 @@ for actual profile changes. 79/79 tests passed, exact-target ARM build
 passed. Real loader, target scheduling and decoding still require bench
 qualification before advertisement is enabled.
 
-Runtime dependency recovery: [offline dependency closure audit and loader-list
-runner](A90_Runtime_Closure.md) implemented. 89/89 tests passed. Actual
-partial inventory resolves five providers and identifies 38 currently
-missing names; archive transfer timed out with two of fourteen volumes
-locally verified by size. A complete exact A90 runtime checkpoint and
-QEMU are required for loader listing. No target execution or dual
-advertisement enabled.
+Runtime dependency and loader qualification: the [A90 offline closure](A90_Runtime_Closure.md)
+now resolves 52 providers, or 54 with the verified factory preloads. The
+exact Stage 1 runtime passes QEMU ARM trace-only listing through its normal
+PT_INTERP path; the direct invocation's mapping collision is documented
+and remains a diagnostic failure. Full regression: 98/98, zero failures or
+skips. Application execution, full relocation, service and plugin behavior,
+real scheduling, decoding and display geometry remain bench gates. Dual
+advertisement and deployment remain disabled.
