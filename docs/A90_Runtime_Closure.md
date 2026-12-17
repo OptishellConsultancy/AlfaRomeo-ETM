@@ -1,9 +1,79 @@
 # A90 offline runtime dependency closure
 
-Target: A90 090.000.061. This is offline dependency listing, not a launch
+Target: A90 090.000.061. This is offline loader and isolated runtime qualification, not a launch
 of the application or qualification for vehicle use.
 
-## Verified result
+## Stage 1 eager relocation and isolated runtime qualification
+
+On QEMU ARM 8.2.2 (Cortex-A9) the exact A90 glibc interpreter honors
+`LD_TRACE_LOADED_OBJECTS=1` with `LD_WARN=1` and `LD_BIND_NOW=1` as an
+eager relocation check: a control run without the last two variables showed
+version queries but no relocation passes or bindings; the eager run emitted
+both. This is the loader's diagnostic path, not a transfer to the application
+entry point. Direct `--list` still has the mapping collision described above.
+
+The checker verifies the exact staged provider listing, all eager relocation
+passes (except the already self-relocated interpreter), every ELF-required
+version query and all 17 candidate/companion symbol bindings in both directions.
+It rejects unexpected diagnostics, including undefined symbols, even when
+the loader returns zero. The rebuilt Stage 1 base stage covered 52 providers,
+273 version checks and 17,679 distinct consumer/provider/symbol bindings.
+With factory preloads, it covered 54 providers, 278 version checks and 17,709
+bindings. These are counts of distinct trace records, not relocation slots.
+
+```sh
+python -m tools.qualification.check_a90_loader "$CHECKPOINT/stage" \
+  --relocate --output eager-base.json
+python -m tools.qualification.check_a90_loader "$CHECKPOINT/stage" \
+  --relocate --factory-preloads "$CHECKPOINT/factory-preloads" --output eager-factory.json
+```
+
+[The isolated ARM integration fixture](../tests/test_a90_arm_protocol_integration.py)
+maps the actual candidate executable, streaming DSO and rebuilt companion
+under Unicorn. With `A90_RUNTIME_STAGE` set it verifies the staged hashes and
+uses the staged bytes. It runs the AAP Start routing and callbacks, companion
+producer/consumer logic, and the stock streaming BL/PLT instructions for
+filtered link (0xd9e8), worker pop (0xab28), shutdown push (0x8bb0), startup
+drain (0xc024) and pipeline release (0xaf28). It also runs original ticket
+cleanup instructions at 0xa558 through 0xa570. This is instruction-level
+qualification of those paths, not a run of the full unmodified factory
+worker loop or a replay of systemd startup.
+
+The fixture supplies synthetic protobuf fields, AAP object instances and
+factory globals, plus stand-ins for protocol tracing/logging, semaphore,
+GLib queues, pthread mutexes, a deterministic GStreamer monotonic clock and
+scheduler, GStreamer elements/state/caps/overlay operations, streaming
+Play/PushData/Stop/Clear exports, and C++ ticket deallocation. It enables
+the guest VFP/NEON state that Linux normally provides. There is no phone
+stack, systemd/D-Bus/MOST service session, Wayland/Weston endpoint or VPU/IPU
+device in this harness. Existing host tests use real GLib/GStreamer where
+applicable, separately from the instruction-level fixture.
+
+Observed: before the worker's first pop, Start and frames are rejected;
+with the worker ready, wide caps are applied before acknowledgement,
+semaphore and Play. A real profile change rejects active or pending pipeline
+states; repeated Start with the applied profile preserves state. Timeout
+does not permit frame forwarding. Shutdown cancels pending acknowledgement
+and preserves legacy type-6 cleanup; fallback to stopped 800x480 reuses the
+exact original caps object. Before the fix, a worker scheduled at exactly
+500 ms applied wide caps even though the producer rejected Start. The
+producer and worker now check the same publication-time deadline; the worker
+rejects an expired queued request before dispatch. This is not a hard
+real-time bound on native operations that started before the deadline.
+
+The audited ARM companion was rebuilt against the exact A90 libraries.
+The AAP and streaming candidates are unchanged. The full suite passed
+**107 tests (98 baseline plus 9), zero failures, errors or skips**.
+In addition to the prior test environment, set `A90_RUNTIME_STAGE` to the
+verified rebuilt stage to exercise those exact candidate bytes in Unicorn.
+
+No supported recovery-capable A90 bench or live factory service stack was
+available. Normal startup beyond the loader trace, constructors, dynamically
+loaded plugins, actual thread scheduling, phone negotiation, decoding and
+display behavior remain unverified. Dual-resolution advertisement remains
+disabled; this is not a fully qualified or deployable candidate.
+
+## Prior Stage 1 dependency listing checkpoint
 
 The private Stage 1 runtime checkpoint uses the three hash-verified
 ELFs supplied in A90_Stage1_Offline_Test_Candidate.zip. The AAP and

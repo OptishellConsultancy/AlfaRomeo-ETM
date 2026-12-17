@@ -12,6 +12,7 @@ import tempfile
 from elftools.elf.elffile import ELFFile
 
 from tools.qualification.audit_a90_runtime import digest, inspect, name_ok
+from tools.qualification.a90_relocation_trace import validate_trace
 
 
 LOADER = "ld-linux-armhf.so.3"
@@ -130,10 +131,12 @@ def validate_listing(output, root, dependencies):
         raise ValueError(f"loader did not list: {sorted(missing)}")
 
 
-def qualify(qemu, mode, root, manifest, preloads, output):
+def qualify(qemu, mode, root, manifest, preloads, output, *, relocate=False):
     lib = root / "lib"
     if any(separator in str(lib) for separator in ",:;") and (mode == "pt-interp" or preloads):
         raise ValueError("stage path contains a separator reserved by QEMU or glibc")
+    if relocate and mode != "pt-interp":
+        raise ValueError("eager relocation requires normal PT_INTERP startup")
     argv = [qemu, "-cpu", "cortex-a9", "-L", str(root)]
     if preloads:
         argv += ["-E", f"LD_PRELOAD={':'.join(preloads)}"]
@@ -141,9 +144,11 @@ def qualify(qemu, mode, root, manifest, preloads, output):
         argv += ["-E", "LD_TRACE_LOADED_OBJECTS=1", "-E", f"LD_LIBRARY_PATH={lib}"]
     else:
         argv += [str(lib / LOADER), "--inhibit-cache", "--library-path", str(lib), "--list"]
+    if relocate:
+        argv += ["-E", "LD_WARN=1", "-E", "LD_BIND_NOW=1", "-E", "LD_DEBUG=reloc:versions:bindings"]
     argv.append(str(root / "bcm_aap"))
 
-    report = {"mode": mode, "argv": argv, "preloads": list(preloads),
+    report = {"mode": mode, "eager_relocation": relocate, "argv": argv, "preloads": list(preloads),
               "providers_expected": len(manifest["dependencies"]),
               "interpreter_sha256": manifest["dependencies"][LOADER]["sha256"],
               "returncode": None, "stdout": "", "stderr": "", "passed": False}
@@ -154,9 +159,11 @@ def qualify(qemu, mode, root, manifest, preloads, output):
                                     cwd=root, capture_output=True, text=True,
                                     errors="replace", timeout=30)
             report.update(returncode=result.returncode, stdout=result.stdout, stderr=result.stderr)
-            if result.returncode or result.stderr.strip():
+            if result.returncode or (not relocate and result.stderr.strip()):
                 raise ValueError("loader reported an error")
             validate_listing(result.stdout, root, manifest["dependencies"])
+            if relocate:
+                report["relocation"] = validate_trace(result.stderr, root, manifest["dependencies"], INTERPRETER)
             report["passed"] = True
         except subprocess.TimeoutExpired as error:
             report.update(stdout=(error.stdout or b"").decode(errors="replace"),
@@ -179,6 +186,7 @@ def main():
                         help="trace via PT_INTERP (default), or invoke the loader directly")
     parser.add_argument("--factory-preloads", type=Path, help="verified factory preload overlay directory")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--relocate", action="store_true", help="trace eager ELF relocations without calling the application")
     args = parser.parse_args()
     root = args.stage.resolve(strict=True)
     manifest = verify_stage(root)
@@ -187,7 +195,7 @@ def main():
     if qemu is None:
         parser.error("QEMU ARM user-mode executable missing")
     with stage_with_preloads(root, manifest, args.factory_preloads) as (stage, verified, preloads):
-        qualify(qemu, args.mode, stage, verified, preloads, args.output)
+        qualify(qemu, args.mode, stage, verified, preloads, args.output, relocate=args.relocate)
     print("Exact staged providers listed by emulated target loader; application entry point not run.")
 
 

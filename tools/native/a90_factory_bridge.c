@@ -37,6 +37,15 @@ static uint32_t next_id;
 static int open, enqueued, outstanding, completion;
 static uint32_t gate_request;
 static unsigned gate_profile;
+static uint64_t gate_started;
+
+/* The worker and producer use the same publication-time deadline. */
+#define ACK_NS UINT64_C(500000000)
+
+static int gate_expired(void)
+{
+    return gst_util_get_timestamp() - gate_started >= ACK_NS;
+}
 
 static void lock(void)
 {
@@ -147,6 +156,7 @@ static int consume(void *queue, void *ticket, int worker)
         return 0;
     if (outstanding && completion == A90_NOT_HANDLED)
         completion = worker && open && queue == active_queue
+            && (gate_request != request.id || !gate_expired())
             ? a90_stream_dispatch(&stream, &request) : A90_REJECTED;
     enqueued = 0;
     ticket_queue = NULL;
@@ -236,12 +246,12 @@ void a90_factory_object_unref(void *object)
 /* Ack deadline is deliberately bounded below the factory three-second
  * StartVideoStream semaphore wait. Clock is the target GStreamer monotonic
  * timestamp; sleep is the existing factory runtime import. */
-#define ACK_NS UINT64_C(500000000)
 static int accept(unsigned profile)
 {
     producer_lock();
     lock();
     reset_gate();
+    gate_started = gst_util_get_timestamp();
     uint32_t id = submit_locked(profile);
     gate_request = id;
     unlock();
@@ -249,7 +259,6 @@ static int accept(unsigned profile)
     if (!id)
         return 0;
 
-    uint64_t start = gst_util_get_timestamp();
     for (;;) {
         producer_lock();
         lock();
@@ -258,7 +267,7 @@ static int accept(unsigned profile)
             producer_unlock();
             return 0;
         }
-        if (gst_util_get_timestamp() - start >= ACK_NS) {
+        if (gate_expired()) {
             reset_gate();
             unlock();
             producer_unlock();

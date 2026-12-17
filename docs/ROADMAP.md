@@ -64,3 +64,13 @@ and remains a diagnostic failure. Full regression: 98/98, zero failures or
 skips. Application execution, full relocation, service and plugin behavior,
 real scheduling, decoding and display geometry remain bench gates. Dual
 advertisement and deployment remain disabled.
+
+
+Stage 1 runtime increment: [eager A90 relocation and isolated ARM lifecycle
+qualification](A90_Runtime_Closure.md) passed for the exact loader, both base
+and factory preload graphs, and the rebuilt companion. Fixed a worker
+dispatch at the acknowledgement deadline; stock advertisement and normal
+ticket cleanup remain unchanged. Full offline regression: 107/107.
+Full service startup, hardware scheduling, decoder, display and
+phone negotiation still require a recovery-capable factory bench. Do not
+enable dual advertisement or deploy based on this evidence.
