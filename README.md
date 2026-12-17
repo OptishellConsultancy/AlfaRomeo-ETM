@@ -65,6 +65,7 @@ dual advertisement and HMI propagation remain pending.
 
 The [factory worker bridge](docs/A90_Factory_Worker_Bridge.md) adds a
 hash-guarded offline streaming ELF candidate and audited ARM companion.
-It uses the existing factory queue and exposes acknowledgement to a future
-bcm_aap producer. Host regression is 63/63; target runtime not qualified.
-Dual-profile advertisement is not enabled.
+It uses the existing factory queue. The [accepted-profile acknowledgement gate](docs/A90_AAP_Producer_Gate.md)
+connects the bcm_aap producer to the worker and gates playback and frame data.
+Offline regression is 74/74; target runtime is not qualified and dual-profile
+advertisement remains disabled.

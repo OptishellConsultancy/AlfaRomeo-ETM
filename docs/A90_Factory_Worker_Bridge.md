@@ -2,7 +2,9 @@
 
 Target 090.000.061, original libh264streaming.so.0.1 SHA-256
 `a1edeb511d25e474125998753b480d286c7f6997aa9057ecf8a264f140017815`.
-This increment does not alter bcm_aap or enable dual profile advertisement.
+This historical increment did not alter bcm_aap or enable dual profile advertisement.
+The subsequent [AAP producer gate](A90_AAP_Producer_Gate.md) implements the
+producer hooks and records the newer companion build and qualification status.
 
 ## Factory boundary evidence and integration
 

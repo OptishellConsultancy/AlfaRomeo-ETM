@@ -20,7 +20,8 @@ FACTORY_GLOBALS = {
     "_ZN14h264_streaming13m_TicketQueueE",
 }
 FACTORY_IMPORTS = {"g_async_queue_pop", "g_async_queue_push", "g_async_queue_try_pop",
-                   "pthread_mutex_lock", "pthread_mutex_unlock"}
+                   "pthread_mutex_lock", "pthread_mutex_unlock", "usleep"}
+FACTORY_FUNCTIONS = {"h264StreamingPlay", "h264StreamingStop", "h264StreamingPushData"}
 
 
 def symbols(path):
@@ -39,7 +40,7 @@ def audit(output, factory, libraries):
     factory_symbols = symbols(factory)
     available = {name for library in libraries for name, (index, _) in symbols(library).items()
                  if index != "SHN_UNDEF"}
-    for name in FACTORY_GLOBALS:
+    for name in FACTORY_GLOBALS | FACTORY_FUNCTIONS:
         if name not in factory_symbols or factory_symbols[name][0] == "SHN_UNDEF":
             raise ValueError(f"factory global missing: {name}")
     for name in FACTORY_IMPORTS:
@@ -50,12 +51,13 @@ def audit(output, factory, libraries):
                if index != "SHN_UNDEF" and binding == "STB_GLOBAL"}
     expected_exports = {"a90_factory_link_filtered", "a90_factory_queue_pop",
                         "a90_factory_queue_try_pop", "a90_factory_queue_push",
-                        "a90_factory_object_unref", "a90_bridge_submit", "a90_bridge_take"}
+                        "a90_factory_object_unref", "a90_bridge_submit", "a90_bridge_take",
+                        "a90_aap_control", "a90_aap_push", "a90_aap_stop"}
     if not expected_exports <= exports:
         raise ValueError("missing bridge exports")
     undefined = {name for name, (index, _) in output_symbols.items() if index == "SHN_UNDEF"}
-    unexpected = undefined - available - FACTORY_GLOBALS - FACTORY_IMPORTS
-    if unexpected or not (FACTORY_GLOBALS | FACTORY_IMPORTS) <= undefined:
+    unexpected = undefined - available - FACTORY_GLOBALS - FACTORY_IMPORTS - FACTORY_FUNCTIONS
+    if unexpected or not (FACTORY_GLOBALS | FACTORY_IMPORTS | FACTORY_FUNCTIONS) <= undefined:
         raise ValueError(f"unexpected companion dynamic imports: {sorted(unexpected)}")
     with output.open("rb") as f:
         elf = ELFFile(f)

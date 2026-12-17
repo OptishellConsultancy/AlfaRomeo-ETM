@@ -17,17 +17,26 @@ extern void gst_object_unref(void *);
 extern void *g_async_queue_pop(void *);
 extern void *g_async_queue_try_pop(void *);
 extern void g_async_queue_push(void *, void *);
+extern uint64_t gst_util_get_timestamp(void);
+extern int usleep(unsigned);
+extern void h264StreamingPlay(void);
+extern void h264StreamingStop(void);
+extern void h264StreamingPushData(unsigned char *, unsigned);
+
 
 /* The lock is never held while waiting for a queue pop. All admission,
  * teardown and dispatch are serialized; the bridge-owned ticket is not
  * passed to native dispatch or the native C++ delete path. */
 static pthread_mutex_t guard = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t producer = PTHREAD_MUTEX_INITIALIZER;
 static A90Stream stream;
 static A90Ticket request;
 static void *active_queue;
 static void *ticket_queue;
 static uint32_t next_id;
 static int open, enqueued, outstanding, completion;
+static uint32_t gate_request;
+static unsigned gate_profile;
 
 static void lock(void)
 {
@@ -40,9 +49,33 @@ static void unlock(void)
         __builtin_trap();
 }
 
+static void producer_lock(void)
+{
+    if (pthread_mutex_lock(&producer) != 0)
+        __builtin_trap();
+}
+static void producer_unlock(void)
+{
+    if (pthread_mutex_unlock(&producer) != 0)
+        __builtin_trap();
+}
+
+/* guard held. A pending producer request is abandoned, but its embedded
+ * queue item remains reserved until physically removed. */
+static void reset_gate(void)
+{
+    if (gate_request && outstanding && request.id == gate_request) {
+        completion = A90_REJECTED;
+        outstanding = 0;
+    }
+    gate_request = 0;
+    gate_profile = 0;
+}
+
 static void close_admission(void)
 {
     open = 0;
+    reset_gate();
     if (outstanding)
         completion = A90_REJECTED;
 }
@@ -64,14 +97,12 @@ int a90_factory_link_filtered(void *source, void *parser, void *caps)
     return attached ? 1 : gst_element_link_filtered(source, parser, caps);
 }
 
-uint32_t a90_bridge_submit(unsigned profile)
+static uint32_t submit_locked(unsigned profile)
 {
     if (profile != A90_PROFILE_SMALL && profile != A90_PROFILE_WIDE)
         return 0;
-    lock();
     if (!open || !active_queue || !stream.pipeline || outstanding || enqueued
         || next_id == UINT32_MAX) {
-        unlock();
         return 0;
     }
     request.id = ++next_id;
@@ -83,7 +114,13 @@ uint32_t a90_bridge_submit(unsigned profile)
     ticket_queue = active_queue;
     /* Admission and publication are atomic relative to the shutdown push. */
     g_async_queue_push(ticket_queue, &request);
-    uint32_t id = request.id;
+    return request.id;
+}
+
+uint32_t a90_bridge_submit(unsigned profile)
+{
+    lock();
+    uint32_t id = submit_locked(profile);
     unlock();
     return id;
 }
@@ -140,10 +177,12 @@ void *a90_factory_queue_pop(void *queue)
 
 void *a90_factory_queue_try_pop(void *queue)
 {
+    producer_lock();
     lock();
     if (queue == active_queue)
         close_admission();
     unlock();
+    producer_unlock();
     for (;;) {
         void *ticket = g_async_queue_try_pop(queue);
         lock();
@@ -156,6 +195,11 @@ void *a90_factory_queue_try_pop(void *queue)
 
 void a90_factory_queue_push(void *queue, void *ticket)
 {
+    /* A normal producer call can synchronously push a legacy ticket.
+     * Only type 6 takes the outer generation barrier. */
+    int shutdown = ticket && ((A90Ticket *)ticket)->type == 6;
+    if (shutdown)
+        producer_lock();
     lock();
     if (stream.pipeline && ticket && ((queue == active_queue)
         || (!active_queue && queue && queue == factory_queue))
@@ -165,10 +209,17 @@ void a90_factory_queue_push(void *queue, void *ticket)
     }
     g_async_queue_push(queue, ticket);
     unlock();
+    if (shutdown)
+        producer_unlock();
 }
 
 void a90_factory_object_unref(void *object)
 {
+    lock();
+    int tracked = object && object == stream.pipeline;
+    unlock();
+    if (tracked)
+        producer_lock();
     lock();
     if (object && object == stream.pipeline) {
         close_admission();
@@ -177,4 +228,103 @@ void a90_factory_object_unref(void *object)
     }
     unlock();
     gst_object_unref(object);
+    if (tracked)
+        producer_unlock();
+}
+
+
+/* Ack deadline is deliberately bounded below the factory three-second
+ * StartVideoStream semaphore wait. Clock is the target GStreamer monotonic
+ * timestamp; sleep is the existing factory runtime import. */
+#define ACK_NS UINT64_C(500000000)
+static int accept(unsigned profile)
+{
+    producer_lock();
+    lock();
+    reset_gate();
+    uint32_t id = submit_locked(profile);
+    gate_request = id;
+    unlock();
+    producer_unlock();
+    if (!id)
+        return 0;
+
+    uint64_t start = gst_util_get_timestamp();
+    for (;;) {
+        producer_lock();
+        lock();
+        if (gate_request != id || !open || !outstanding || request.id != id) {
+            unlock();
+            producer_unlock();
+            return 0;
+        }
+        if (gst_util_get_timestamp() - start >= ACK_NS) {
+            reset_gate();
+            unlock();
+            producer_unlock();
+            return 0;
+        }
+        if (completion != A90_NOT_HANDLED) {
+            int ok = completion == A90_APPLIED;
+            outstanding = 0;
+            gate_request = 0;
+            gate_profile = ok ? profile : 0;
+            unlock();
+            producer_unlock();
+            return ok;
+        }
+        unlock();
+        producer_unlock();
+        usleep(1000);
+    }
+}
+
+/* producer held; guard is not held during forwarding, because the original
+ * streaming function synchronously calls the factory queue push hook. */
+static int ready(void)
+{
+    lock();
+    int ok = open && stream.pipeline && gate_profile && stream.profile == gate_profile;
+    unlock();
+    return ok;
+}
+
+int a90_aap_control(unsigned op)
+{
+    if (op == A90_PROFILE_SMALL || op == A90_PROFILE_WIDE)
+        return accept(op);
+    producer_lock();
+    int ok = 0;
+    if (op == 0 || op == 5) {
+        ok = ready();
+        if (ok && op == 0)
+            h264StreamingPlay();
+    } else if (op == 3 || op == 4) {
+        lock();
+        reset_gate();
+        unlock();
+        ok = op == 4;
+    }
+    producer_unlock();
+    return ok;
+}
+
+int a90_aap_push(unsigned char *data, unsigned length)
+{
+    producer_lock();
+    int ok = data && length && ready();
+    if (ok)
+        h264StreamingPushData(data, length);
+    producer_unlock();
+    return ok;
+}
+
+void a90_aap_stop(void)
+{
+    producer_lock();
+    lock();
+    reset_gate();
+    unlock();
+    h264StreamingStop();
+    producer_unlock();
 }

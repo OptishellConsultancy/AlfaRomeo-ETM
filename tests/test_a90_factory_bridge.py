@@ -29,7 +29,17 @@ class FactoryBridgeTests(unittest.TestCase):
         globals_c = directory / "factory.c"
         globals_c.write_text("\n".join(
             f'void *{name} __asm__("_ZN14h264_streaming{symbol}E");'
-            for name, symbol in GLOBALS.items()))
+            for name, symbol in GLOBALS.items()) + r"""
+#include <stdint.h>
+typedef struct {uint32_t id,type; void *buffer; uint32_t profile;} Ticket;
+extern void a90_factory_queue_push(void *,void *);
+static Ticket play={1,1,0,0}, stop={2,3,0,0}, frame={3,4,0,0};
+void h264StreamingPlay(void) { a90_factory_queue_push(queue,&play); }
+void h264StreamingStop(void) { a90_factory_queue_push(queue,&stop); }
+void h264StreamingPushData(unsigned char *data,unsigned size) {
+    if(data && size) a90_factory_queue_push(queue,&frame);
+}
+""")
         path = directory / "bridge.so"
         subprocess.run(["gcc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-fPIC", "-shared",
                         "-pthread", "-Wl,--no-undefined", "-o", str(path), str(globals_c),
@@ -66,6 +76,9 @@ class FactoryBridgeTests(unittest.TestCase):
             (cls.b, "a90_factory_object_unref", None, (PTR,)),
             (cls.b, "a90_bridge_submit", C.c_uint32, (C.c_uint,)),
             (cls.b, "a90_bridge_take", C.c_int, (C.c_uint32,)),
+            (cls.b, "a90_aap_control", C.c_int, (C.c_uint,)),
+            (cls.b, "a90_aap_push", C.c_int, (PTR, C.c_uint)),
+            (cls.b, "a90_aap_stop", None, ()) ,
         ):
             bind(obj, name, result, *args)
         for plugin in (b"appsrc", b"h264parse", b"waylandsink"):
@@ -274,3 +287,86 @@ class FactoryBridgeTests(unittest.TestCase):
         self.open()
         self.assertEqual(self.submit(2), 0)
         self.assertIn("width=(int)1280", self.actual_caps()[1])
+
+
+    def test_producer_ack_then_forward_play_and_frames(self):
+        self.assertEqual(self.b.a90_aap_control(0), 0)
+        self.assertEqual(self.b.a90_aap_push(1, 1), 0)
+        self.assertIsNone(self.b.a90_factory_queue_try_pop(self.queue))
+        self.open()
+        result = []
+        worker = threading.Thread(target=lambda: result.append(self.b.a90_factory_queue_pop(self.queue)), daemon=True)
+        worker.start()
+        try:
+            self.assertEqual(self.b.a90_aap_control(2), 1)
+            self.assertEqual(self.b.a90_aap_control(0), 1)
+            worker.join(2)
+            self.assertFalse(worker.is_alive())
+            self.assertEqual(Ticket.from_address(result[0]).type, 1)
+            self.assertEqual(self.b.a90_aap_push(1, 10), 1)
+            self.assertEqual(Ticket.from_address(self.b.a90_factory_queue_pop(self.queue)).type, 4)
+            self.b.a90_aap_stop()
+            self.assertEqual(Ticket.from_address(self.b.a90_factory_queue_pop(self.queue)).type, 3)
+            self.assertEqual(self.b.a90_aap_control(0), 0)
+            self.assertEqual(self.b.a90_aap_push(1, 1), 0)
+        finally:
+            if worker.is_alive():
+                self.marker(6)
+                worker.join(2)
+
+    def test_producer_timeout_cancels_without_late_apply(self):
+        self.open()
+        start = time.monotonic()
+        self.assertEqual(self.b.a90_aap_control(2), 0)
+        self.assertLess(time.monotonic() - start, 1.5)
+        self.assertEqual(self.b.a90_aap_control(0), 0)
+        self.assertEqual(self.b.a90_aap_push(1, 1), 0)
+        self.process()
+        self.assertEqual(self.actual_caps()[0], self.caps)
+
+    def test_producer_shutdown_cancels_wait(self):
+        self.open()
+        result = []
+        producer = threading.Thread(target=lambda: result.append(self.b.a90_aap_control(2)), daemon=True)
+        producer.start()
+        time.sleep(.02)
+        marker = self.marker(6)
+        producer.join(2)
+        self.assertEqual(result, [0])
+        self.assertEqual(self.b.a90_factory_queue_pop(self.queue), marker)
+        self.assertEqual(self.b.a90_aap_control(0), 0)
+        self.assertEqual(self.actual_caps()[0],self.caps)
+
+    def test_producer_invalid_and_reset_revoke_ack(self):
+        self.open()
+        for op in (3, 4):
+            worker = threading.Thread(target=lambda: self.b.a90_factory_queue_pop(self.queue), daemon=True)
+            worker.start()
+            try:
+                self.assertEqual(self.b.a90_aap_control(1), 1)
+                self.assertEqual(self.b.a90_aap_control(5), 1)
+                self.b.a90_aap_control(op)
+                self.assertEqual(self.b.a90_aap_control(5), 0)
+                self.assertEqual(self.b.a90_aap_push(1, 1), 0)
+            finally:
+                self.marker()
+                worker.join(2)
+            self.assertFalse(worker.is_alive())
+
+    def test_producer_wide_then_exact_fallback(self):
+        self.open()
+        for profile in (2, 1):
+            worker = threading.Thread(target=lambda: self.b.a90_factory_queue_pop(self.queue), daemon=True)
+            worker.start()
+            try:
+                self.assertEqual(self.b.a90_aap_control(profile), 1)
+                if profile == 2:
+                    self.assertIn("width=(int)1280", self.actual_caps()[1])
+                else:
+                    self.assertEqual(self.actual_caps()[0], self.caps)
+                self.assertEqual(self.b.a90_aap_control(5), 1)
+                self.b.a90_aap_control(4)
+            finally:
+                self.marker()
+                worker.join(2)
+            self.assertFalse(worker.is_alive())

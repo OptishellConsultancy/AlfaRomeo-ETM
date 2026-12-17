@@ -40,3 +40,10 @@ fixture exercises completion/cancellation and normal-ticket pass-through;
 63/63 offline tests and audited ARM build passed. The bcm_aap producer
 and playback gate, target loader and target execution remain unqualified.
 Dual advertisement and fullscreen HMI remain disabled.
+
+AAP producer milestone: [accepted-profile acknowledgement gate](A90_AAP_Producer_Gate.md)
+connects the real selected-vector callback to the worker and guards Play
+and codec/frame data. Offline ARM build and 74/74 regression tests passed
+(no failures or skips). Dual advertisement remains disabled pending target
+loader, callback ordering and worker/producer qualification. ILM, HMI and
+Performance Pages remain pending.
