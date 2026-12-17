@@ -33,3 +33,10 @@ factory-facing attach API that retains the original 800x480 caps object and
 restores it on fallback. Offline regression 47/47, exact-target ARM build
 passed. Worker dispatch and producer acknowledgement remain pending; dual
 advertisement stays disabled.
+
+Factory worker bridge milestone: [offline streaming ELF integration](A90_Factory_Worker_Bridge.md) redirects five existing import slots to a companion
+using the real factory queue and native stopped-state component. The host
+fixture exercises completion/cancellation and normal-ticket pass-through;
+63/63 offline tests and audited ARM build passed. The bcm_aap producer
+and playback gate, target loader and target execution remain unqualified.
+Dual advertisement and fullscreen HMI remain disabled.

@@ -1,0 +1,110 @@
+"""Build the offline factory companion and audit every dynamic import."""
+import argparse
+import hashlib
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+from elftools.elf.elffile import ELFFile
+from .build_a90_stream_reconfigure import LIBRARIES
+
+FACTORY_HASH = "a1edeb511d25e474125998753b480d286c7f6997aa9057ecf8a264f140017815"
+# Only these symbols are deliberately resolved by the original loader scope:
+FACTORY_GLOBALS = {
+    "_ZN14h264_streaming10m_pipelineE",
+    "_ZN14h264_streaming5m_srcE",
+    "_ZN14h264_streaming7m_parseE",
+    "_ZN14h264_streaming11m_videoSinkE",
+    "_ZN14h264_streaming12m_parserCapsE",
+    "_ZN14h264_streaming13m_TicketQueueE",
+}
+FACTORY_IMPORTS = {"g_async_queue_pop", "g_async_queue_push", "g_async_queue_try_pop",
+                   "pthread_mutex_lock", "pthread_mutex_unlock"}
+
+
+def symbols(path):
+    with path.open("rb") as f:
+        elf = ELFFile(f)
+        return {s.name: (s["st_shndx"], s["st_info"]["bind"])
+                for s in elf.get_section_by_name(".dynsym").iter_symbols() if s.name}
+
+
+def verify(path, expected):
+    if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+        raise ValueError(f"SHA256 mismatch: {path}")
+
+
+def audit(output, factory, libraries):
+    factory_symbols = symbols(factory)
+    available = {name for library in libraries for name, (index, _) in symbols(library).items()
+                 if index != "SHN_UNDEF"}
+    for name in FACTORY_GLOBALS:
+        if name not in factory_symbols or factory_symbols[name][0] == "SHN_UNDEF":
+            raise ValueError(f"factory global missing: {name}")
+    for name in FACTORY_IMPORTS:
+        if factory_symbols.get(name, (None,))[0] != "SHN_UNDEF":
+            raise ValueError(f"factory runtime import missing: {name}")
+    output_symbols = symbols(output)
+    exports = {name for name, (index, binding) in output_symbols.items()
+               if index != "SHN_UNDEF" and binding == "STB_GLOBAL"}
+    expected_exports = {"a90_factory_link_filtered", "a90_factory_queue_pop",
+                        "a90_factory_queue_try_pop", "a90_factory_queue_push",
+                        "a90_factory_object_unref", "a90_bridge_submit", "a90_bridge_take"}
+    if not expected_exports <= exports:
+        raise ValueError("missing bridge exports")
+    undefined = {name for name, (index, _) in output_symbols.items() if index == "SHN_UNDEF"}
+    unexpected = undefined - available - FACTORY_GLOBALS - FACTORY_IMPORTS
+    if unexpected or not (FACTORY_GLOBALS | FACTORY_IMPORTS) <= undefined:
+        raise ValueError(f"unexpected companion dynamic imports: {sorted(unexpected)}")
+    with output.open("rb") as f:
+        elf = ELFFile(f)
+        needed = {tag.needed for tag in elf.get_section_by_name(".dynamic").iter_tags("DT_NEEDED")}
+        expected = {"libgstreamer-1.0.so.0", "libgobject-2.0.so.0", "libgstvideo-1.0.so.0"}
+        if elf["e_machine"] != "EM_ARM" or elf.elfclass != 32 or not elf["e_flags"] & 0x400 or needed != expected:
+            raise ValueError("unexpected ARM ABI or direct dependencies")
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("factory", type=Path)
+    p.add_argument("target_lib_directory", type=Path)
+    p.add_argument("output", type=Path)
+    a = p.parse_args()
+    verify(a.factory, FACTORY_HASH)
+    libraries = []
+    for name, expected in LIBRARIES.items():
+        path = (a.target_lib_directory / name).resolve()
+        verify(path, expected)
+        libraries.append(path)
+    if a.output.exists():
+        p.error("output already exists")
+    source = Path(__file__).resolve().parent
+    try:
+        # The factory globals and queue/mutex functions are intentional loader imports;
+        # unlike a blanket no-undefined relaxation, the audit rejects any other
+        # unresolved name not exported by the three exact target libraries.
+        # Compile with the target glibc headers (pthread_mutex_t); link separately
+        # -nostdlib so no toolchain libc or pthread stub becomes a dependency.
+        driver = [sys.executable, "-m", "ziglang", "cc",
+                  "-target", "arm-linux-gnueabihf.2.23", "-mcpu=cortex_a9"]
+        with tempfile.TemporaryDirectory() as tmp:
+            objects = []
+            for name in ("a90_factory_bridge.c", "a90_stream_reconfigure.c"):
+                obj = str(Path(tmp) / (name + ".o"))
+                subprocess.run(driver + ["-std=c11", "-O2", "-Wall", "-Wextra",
+                               "-Werror", "-fPIC", "-c", str(source / name), "-o", obj],
+                               check=True)
+                objects.append(obj)
+            subprocess.run(driver + ["-shared", "-nostdlib", "-Wl,--allow-shlib-undefined",
+                           "-Wl,-soname,liba90_factory_bridge.so", "-o", str(a.output),
+                           *objects, *map(str, libraries)], check=True)
+        audit(a.output, a.factory, libraries)
+    except BaseException:
+        a.output.unlink(missing_ok=True)
+        raise
+    print(hashlib.sha256(a.output.read_bytes()).hexdigest(), a.output)
+
+
+if __name__ == "__main__":
+    main()
