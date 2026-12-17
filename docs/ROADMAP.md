@@ -81,3 +81,11 @@ experimental hook and verifies accepted-index lookup for wide-first and
 small-only offers. No production builder is changed. The hardware gate
 above remains open; Stage 1 remains unchanged and dual advertisement
 remains disabled. Full offline regression: 114/114, zero failures or skips.
+
+Pixel-exact geometry increment: [isolated native ILM rectangle policy](A90_Pixel_Exact_Geometry.md)
+requires acknowledged wide profile and independently confirmed uncropped
+1280x720 input, then produces matching surface and layer extents of
+1280x480. The A90 desktop-manager owner is absent from the checkpoint;
+event routing, transaction semantics and actual surface contents remain
+unverified. No production geometry or HMI edit is enabled.
+Full offline regression: 120/120, zero failures, errors or skips.
