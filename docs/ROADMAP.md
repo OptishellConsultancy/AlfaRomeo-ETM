@@ -89,3 +89,11 @@ requires acknowledged wide profile and independently confirmed uncropped
 event routing, transaction semantics and actual surface contents remain
 unverified. No production geometry or HMI edit is enabled.
 Full offline regression: 120/120, zero failures, errors or skips.
+
+Stage 2 isolated ILM transaction: the [A90 geometry controller](A90_Pixel_Exact_Geometry.md)
+now snapshots, commits, verifies and restores the four AA rectangles and
+rejects stale generation/selection events. Exact A90 desktop/ILM recovered
+from the original extraction; ARM ABI build and 126 offline tests passed.
+Real acknowledgement/content event delivery, compositor lifecycle and
+readback, and the Stage 1 recovery-capable bench gate remain open. No
+production adapter, dual advertisement or deployment is enabled.
