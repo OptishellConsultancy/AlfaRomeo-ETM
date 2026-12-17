@@ -67,7 +67,9 @@ The [factory worker bridge](docs/A90_Factory_Worker_Bridge.md) adds a
 hash-guarded offline streaming ELF candidate and audited ARM companion.
 It uses the existing factory queue. The [accepted-profile acknowledgement gate](docs/A90_AAP_Producer_Gate.md)
 connects the bcm_aap producer to the worker and gates playback and frame data.
-Offline regression is 79/79, including actual ARM protocol-to-companion
+Offline regression is 89/89, including actual ARM protocol-to-companion
 integration with synthetic external runtime shims. Same-profile restart
 is acknowledged without reconfiguration; actual changes require NULL state.
 Target runtime is not qualified and dual-profile advertisement remains disabled.
+The [runtime closure audit](docs/A90_Runtime_Closure.md) verifies recovered
+dependency candidates and prepares an isolated target-loader listing test.

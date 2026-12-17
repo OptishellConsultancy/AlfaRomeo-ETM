@@ -55,3 +55,11 @@ for the already applied profile without weakening stopped-state enforcement
 for actual profile changes. 79/79 tests passed, exact-target ARM build
 passed. Real loader, target scheduling and decoding still require bench
 qualification before advertisement is enabled.
+
+Runtime dependency recovery: [offline dependency closure audit and loader-list
+runner](A90_Runtime_Closure.md) implemented. 89/89 tests passed. Actual
+partial inventory resolves five providers and identifies 38 currently
+missing names; archive transfer timed out with two of fourteen volumes
+locally verified by size. A complete exact A90 runtime checkpoint and
+QEMU are required for loader listing. No target execution or dual
+advertisement enabled.
