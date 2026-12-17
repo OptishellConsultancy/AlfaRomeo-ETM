@@ -56,3 +56,9 @@ The [A90 accepted-profile probe](docs/A90_Accepted_Profile_Probe.md)
 resolves the configuration index in the native factory vector and logs
 the classified profile without changing advertisement or decoder behavior.
 It is a separate offline candidate; native reconfiguration remains pending.
+
+The [native A90 stream reconfiguration component](docs/A90_Stream_Reconfiguration.md)
+implements the stopped-pipeline capsfilter update with an immutable worker
+ticket. Host GStreamer tests and ARM linking against original target
+libraries are complete. Factory queue integration, completion ordering,
+dual advertisement and HMI propagation remain pending.

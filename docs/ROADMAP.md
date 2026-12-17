@@ -22,3 +22,8 @@ A90 selection-probe milestone: native callback/vector ABI recovered;
 [a read-only accepted-profile lookup and diagnostic generator](A90_Accepted_Profile_Probe.md)
 now has instruction-level host emulation and real-original regression
 checks. Stream reconfiguration and HMI notification are still pending.
+
+A90 streaming milestone: [native capsfilter reconfiguration](A90_Stream_Reconfiguration.md)
+is implemented as a separate ARM component. Host GStreamer tests and target-library
+linking passed. Factory construction, ticket dispatch, producer/acknowledgement,
+ILM and HMI integration remain unqualified. Do not enable dual advertisement yet.

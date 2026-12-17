@@ -1,6 +1,6 @@
 # B66 donor-backed A90 backport
 
-Scope: offline Android Auto and Performance Pages investigation. B66 is a Gen3 reference, not a replacement firmware for the Gen2 A90 platform. The observations below are from the earlier extraction/disassembly; the extracted files are not retained in the current scratch workspace.
+Scope: offline Android Auto and Performance Pages investigation. B66 is a Gen3 reference, not a replacement firmware for the Gen2 A90 platform. The observations below are from the earlier extraction/disassembly; the extracted files were subsequently recovered and hash-verified for native component work.
 
 ## Static donor evidence
 
@@ -47,4 +47,4 @@ B66 contains native performance pages and hmi_mycar handlers for boost (0xabf34)
 
 Recover hash-verified binaries, establish A90 callback argument ABI and profile-index semantics from the library call sites, then implement the accepted-profile path (including a verified reconfiguration mechanism) before ILM and HMI integration. Keep the existing generators unchanged until those facts are known. No supported installation or recovery procedure established.
 
-Current run: 26 host tests pass, 5 original-binary tests skipped because the extracted originals are absent. Seven new tests exercise synthetic observations. Earlier donor disassembly is recorded above, not rerun in this workspace.
+Historical run: 26 host tests pass, 5 original-binary tests skipped because the extracted originals are absent. Seven new tests exercise synthetic observations. Earlier donor disassembly is recorded above, not rerun in this workspace.
