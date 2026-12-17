@@ -13,6 +13,11 @@ extern void gst_element_unlink(void *, void *);
 extern void gst_object_unref(void *);
 extern void *gst_caps_new_simple(const char *, const char *, ...);
 extern void gst_mini_object_unref(void *);
+extern void *gst_mini_object_ref(void *);
+extern unsigned gst_caps_get_size(const void *);
+extern void *gst_caps_get_structure(const void *, unsigned);
+extern int gst_structure_has_name(const void *, const char *);
+extern int gst_structure_get_int(const void *, const char *, int *);
 extern GType gst_fraction_get_type(void);
 extern void g_object_set(void *, const char *, ...);
 extern int gst_element_get_state(void *, int *, int *, uint64_t);
@@ -68,24 +73,28 @@ static int stopped(void *pipeline)
         && state == GST_STATE_NULL && pending == GST_STATE_VOID_PENDING;
 }
 
-int a90_stream_attach(A90Stream *s, void *pipeline, void *source,
-                      void *parser, void *overlay)
+int a90_stream_attach_factory(A90Stream *s, void *pipeline, void *source,
+                             void *parser, void *overlay, void *caps)
 {
     if (!s || s->pipeline || s->filter || s->overlay || s->profile
+        || s->fallback_caps || !caps
         || !pipeline || !source || !parser || !overlay || source == parser
         || !stopped(pipeline)
         || !g_type_check_instance_is_a(overlay, gst_video_overlay_get_type()))
         return 0;
-    void *caps = make_caps(800, 480);
-    if (!caps)
+    int width = 0, height = 0;
+    if (gst_caps_get_size(caps) != 1)
+        return 0;
+    void *structure = gst_caps_get_structure(caps, 0);
+    if (!structure || !gst_structure_has_name(structure, "video/x-h264")
+        || !gst_structure_get_int(structure, "width", &width)
+        || !gst_structure_get_int(structure, "height", &height)
+        || width != 800 || height != 480)
         return 0;
     void *filter = gst_element_factory_make("capsfilter", NULL);
-    if (!filter) {
-        gst_mini_object_unref(caps);
+    if (!filter)
         return 0;
-    }
     g_object_set(filter, "caps", caps, NULL);
-    gst_mini_object_unref(caps);
     if (!gst_bin_add(pipeline, filter)) {
         gst_object_unref(filter);
         return 0;
@@ -105,7 +114,19 @@ int a90_stream_attach(A90Stream *s, void *pipeline, void *source,
     s->filter = filter;
     s->overlay = overlay;
     s->profile = A90_PROFILE_SMALL;
+    s->fallback_caps = gst_mini_object_ref(caps);
     return 1;
+}
+
+int a90_stream_attach(A90Stream *s, void *pipeline, void *source,
+                      void *parser, void *overlay)
+{
+    void *caps = make_caps(800, 480);
+    if (!caps)
+        return 0;
+    int result = a90_stream_attach_factory(s, pipeline, source, parser, overlay, caps);
+    gst_mini_object_unref(caps);
+    return result;
 }
 
 A90Result a90_stream_dispatch(A90Stream *s, const A90Ticket *t)
@@ -113,14 +134,15 @@ A90Result a90_stream_dispatch(A90Stream *s, const A90Ticket *t)
     if (!t || t->type != A90_TICKET_RECONFIGURE)
         return A90_NOT_HANDLED;
     int width, height, old_width, old_height;
-    if (!s || !s->pipeline || !s->filter || !s->overlay || t->buffer
+    if (!s || !s->pipeline || !s->filter || !s->overlay || !s->fallback_caps || t->buffer
         || !dimensions(t->profile, &width, &height)
         || !dimensions(s->profile, &old_width, &old_height)
         || !stopped(s->pipeline))
         return A90_REJECTED;
     if (s->profile == t->profile)
         return A90_APPLIED;
-    void *caps = make_caps(width, height);
+    void *caps = t->profile == A90_PROFILE_SMALL
+        ? gst_mini_object_ref(s->fallback_caps) : make_caps(width, height);
     if (!caps)
         return A90_REJECTED;
     /* The compositor is the selected crop owner. The streaming rectangle
@@ -140,6 +162,9 @@ A90Result a90_stream_dispatch(A90Stream *s, const A90Ticket *t)
 void a90_stream_reset(A90Stream *s)
 {
     if (s) {
+        if (s->fallback_caps)
+            gst_mini_object_unref(s->fallback_caps);
+        s->fallback_caps = NULL;
         s->pipeline = NULL;
         s->filter = NULL;
         s->overlay = NULL;

@@ -27,3 +27,9 @@ A90 streaming milestone: [native capsfilter reconfiguration](A90_Stream_Reconfig
 is implemented as a separate ARM component. Host GStreamer tests and target-library
 linking passed. Factory construction, ticket dispatch, producer/acknowledgement,
 ILM and HMI integration remain unqualified. Do not enable dual advertisement yet.
+
+Factory caps preservation increment: the native component now has an explicit
+factory-facing attach API that retains the original 800x480 caps object and
+restores it on fallback. Offline regression 47/47, exact-target ARM build
+passed. Worker dispatch and producer acknowledgement remain pending; dual
+advertisement stays disabled.

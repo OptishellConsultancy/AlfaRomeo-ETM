@@ -11,6 +11,7 @@ typedef struct {
     void *filter;
     void *overlay;
     unsigned profile;
+    void *fallback_caps; /* owned reference; released by reset */
 } A90Stream;
 
 typedef struct {
@@ -39,13 +40,20 @@ typedef enum {
 int a90_stream_attach(A90Stream *stream, void *pipeline, void *source,
                       void *parser, void *overlay);
 
+/* Factory-facing attach: accepts the original single 800x480 H.264 caps.
+ * Retains an owned reference and restores this exact object on fallback.
+ * Caller retains its own reference. */
+int a90_stream_attach_factory(A90Stream *stream, void *pipeline, void *source,
+                              void *parser, void *overlay, void *factory_caps);
+
 /* Called exclusively in the existing worker dispatch. No ticket ownership
  * transfer: the original worker releases each ticket normally. Type 7 carries
  * a profile in the ticket itself, not mutable producer-owned global geometry. */
 A90Result a90_stream_dispatch(A90Stream *stream, const A90Ticket *ticket);
 
 /* Clear borrowed handles on the worker shutdown/teardown path, before
- * the pipeline releases the elements. Does not unref pipeline objects. */
+ * the pipeline releases the elements. Releases the retained caps reference,
+ * not the borrowed pipeline objects. */
 void a90_stream_reset(A90Stream *stream);
 
 #endif

@@ -91,3 +91,29 @@ The hash describes the observed build, not reproducibility across paths.
 
 No factory binary has been changed by this increment. No target loader,
 decoder, actual display, HMI or vehicle verification has occurred.
+
+## Factory caps ownership increment (2026-12-17)
+
+The original filtered-link call at 0xd9e8 receives the factory-owned caps
+from the pointer constructed at 0xc3bc. A new factory-facing entry point,
+`a90_stream_attach_factory`, accepts that original caps object rather than
+recreating it. It accepts only one H.264 structure with explicit 800x480
+integer dimensions. It retains its own reference after successful linking;
+startup and fallback use that exact caps object, including any factory
+fields. Detached context reset releases the retained reference exactly once.
+The existing synthetic-cap attach path uses the same implementation.
+
+Verified on host with actual GStreamer 1.26.2: factory caps identity on
+fallback after wide reconfiguration, preservation of additional fields,
+rejection of incompatible geometry, caller reference release and repeated
+reset. Full offline regression 47/47 passed, zero failures and zero skips.
+All 36 checkpoint file hashes and the three target-library hashes matched.
+ARM build against the exact recovered libraries passed (Zig 0.15.2,
+ELF32 ARM hard-float); the three direct NEEDED entries remain unchanged.
+Observed object SHA-256:
+`9f39ce398d488094bf199077b01ba7f289db77c61237c3d21e92f18118a83ec7`.
+
+The factory construction call has not yet been redirected. The new entry
+point is still a standalone component, not a factory queue bridge. Queue
+ownership, ticket acknowledgement, shutdown serialization, runtime loader,
+negotiation, ILM and HMI gates remain open. No deployment.

@@ -13,7 +13,7 @@ PTR = C.c_void_p
 
 class Stream(C.Structure):
     _fields_ = [("pipeline", PTR), ("filter", PTR), ("overlay", PTR),
-                ("profile", C.c_uint)]
+                ("profile", C.c_uint), ("fallback_caps", PTR)]
 
 
 class Ticket(C.Structure):
@@ -59,8 +59,11 @@ class NativeStreamTests(unittest.TestCase):
             (cls.g,"gst_object_unref",None,(PTR,)),
             (cls.g,"gst_mini_object_unref",None,(PTR,)),
             (cls.g,"gst_caps_to_string",PTR,(PTR,)),
+            (cls.g,"gst_caps_from_string",PTR,(C.c_char_p,)),
+            (cls.g,"gst_caps_is_equal",C.c_int,(PTR,PTR)),
             (cls.obj,"g_object_get",None,(PTR,C.c_char_p)),
             (cls.glib,"g_free",None,(PTR,)),
+            (cls.worker,"a90_stream_attach_factory",C.c_int,(C.POINTER(Stream),PTR,PTR,PTR,PTR,PTR)),
             (cls.worker,"a90_stream_attach",C.c_int,(C.POINTER(Stream),PTR,PTR,PTR,PTR)),
             (cls.worker,"a90_stream_dispatch",C.c_int,(C.POINTER(Stream),C.POINTER(Ticket))),
             (cls.worker,"a90_stream_reset",None,(C.POINTER(Stream),)),
@@ -87,6 +90,7 @@ class NativeStreamTests(unittest.TestCase):
         self.overlay = self.g.gst_element_factory_make(b"waylandsink",None)
         self.addCleanup(self.g.gst_object_unref,self.overlay)
         self.stream = Stream()
+        self.addCleanup(self.worker.a90_stream_reset,C.byref(self.stream))
 
     def element(self, name):
         p=self.g.gst_element_factory_make(name,None)
@@ -180,3 +184,46 @@ class NativeStreamTests(unittest.TestCase):
         self.assert_dimensions(800,480)
         self.assertEqual(self.dispatch(2),1)
         self.assert_dimensions(1280,720)
+
+    def test_factory_caps_restored_exactly(self):
+        factory = self.g.gst_caps_from_string(b"video/x-h264,width=800,height=480,alignment=au,framerate=0/1,stream-format=byte-stream,custom-field=original")
+        self.assertTrue(factory)
+        self.addCleanup(self.g.gst_mini_object_unref,factory)
+        self.assertEqual(self.worker.a90_stream_attach_factory(C.byref(self.stream),self.pipeline,self.source,self.parser,self.overlay,factory),1)
+        self.assertIn("custom-field=(string)original",self.caps())
+        self.assertEqual(self.dispatch(2),1)
+        self.assertNotIn("custom-field",self.caps())
+        self.assertEqual(self.dispatch(1),1)
+        caps=PTR()
+        self.obj.g_object_get(self.stream.filter,b"caps",C.byref(caps),PTR())
+        try:
+            self.assertTrue(self.g.gst_caps_is_equal(factory,caps))
+            self.assertEqual(caps.value,factory)
+        finally:
+            self.g.gst_mini_object_unref(caps)
+
+    def test_factory_caps_reject_other_geometry(self):
+        for spec in (b"video/x-h264,width=1280,height=720",b"video/x-raw,width=800,height=480",b"video/x-h264,width=800",b"ANY"):
+            caps=self.g.gst_caps_from_string(spec)
+            try:
+                self.assertEqual(self.worker.a90_stream_attach_factory(C.byref(self.stream),self.pipeline,self.source,self.parser,self.overlay,caps),0)
+                self.assertFalse(self.stream.fallback_caps)
+                self.assertFalse(self.stream.filter)
+            finally:
+                self.g.gst_mini_object_unref(caps)
+        self.assertEqual(self.attach(),1)
+
+    def test_factory_caps_survive_caller_release_and_reset(self):
+        factory = self.g.gst_caps_from_string(b"video/x-h264,width=800,height=480,custom-field=original")
+        self.assertTrue(factory)
+        try:
+            self.assertEqual(self.worker.a90_stream_attach_factory(C.byref(self.stream),self.pipeline,self.source,self.parser,self.overlay,factory),1)
+        finally:
+            self.g.gst_mini_object_unref(factory)
+        self.assertEqual(self.dispatch(2),1)
+        self.assertEqual(self.dispatch(1),1)
+        self.assertIn("custom-field=(string)original",self.caps())
+        self.worker.a90_stream_reset(C.byref(self.stream))
+        self.assertFalse(self.stream.fallback_caps)
+        self.assertEqual(self.dispatch(2),-1)
+        self.worker.a90_stream_reset(C.byref(self.stream))
