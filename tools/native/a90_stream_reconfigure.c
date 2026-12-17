@@ -136,11 +136,15 @@ A90Result a90_stream_dispatch(A90Stream *s, const A90Ticket *t)
     int width, height, old_width, old_height;
     if (!s || !s->pipeline || !s->filter || !s->overlay || !s->fallback_caps || t->buffer
         || !dimensions(t->profile, &width, &height)
-        || !dimensions(s->profile, &old_width, &old_height)
-        || !stopped(s->pipeline))
+        || !dimensions(s->profile, &old_width, &old_height))
         return A90_REJECTED;
+    /* Media Stop flushes the factory stream without necessarily changing
+     * pipeline state. Repeat Start with the already applied profile is an
+     * acknowledgement only; no caps, geometry or state are changed. */
     if (s->profile == t->profile)
         return A90_APPLIED;
+    if (!stopped(s->pipeline))
+        return A90_REJECTED;
     void *caps = t->profile == A90_PROFILE_SMALL
         ? gst_mini_object_ref(s->fallback_caps) : make_caps(width, height);
     if (!caps)

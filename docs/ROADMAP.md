@@ -47,3 +47,11 @@ and codec/frame data. Offline ARM build and 74/74 regression tests passed
 (no failures or skips). Dual advertisement remains disabled pending target
 loader, callback ordering and worker/producer qualification. ILM, HMI and
 Performance Pages remain pending.
+
+Protocol-path qualification: exact stock Start routing and patched callback
+now execute through the compiled ARM companion in one offline integration
+fixture, with controlled external runtime shims. Fixed repeated Start
+for the already applied profile without weakening stopped-state enforcement
+for actual profile changes. 79/79 tests passed, exact-target ARM build
+passed. Real loader, target scheduling and decoding still require bench
+qualification before advertisement is enabled.

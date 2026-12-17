@@ -48,7 +48,8 @@ int a90_stream_attach_factory(A90Stream *stream, void *pipeline, void *source,
 
 /* Called exclusively in the existing worker dispatch. No ticket ownership
  * transfer: the original worker releases each ticket normally. Type 7 carries
- * a profile in the ticket itself, not mutable producer-owned global geometry. */
+ * a profile in the ticket itself, not mutable producer-owned global geometry.
+ * Profile changes require NULL state; same-profile acknowledgement is a no-op. */
 A90Result a90_stream_dispatch(A90Stream *stream, const A90Ticket *ticket);
 
 /* Clear borrowed handles on the worker shutdown/teardown path, before

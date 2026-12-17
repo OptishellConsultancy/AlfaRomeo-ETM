@@ -93,3 +93,59 @@ fails closed; this is not evidence that a stock phone will renegotiate
 automatically. The original stock image is unchanged. Target qualification
 is required before dual advertisement is enabled. No firmware binaries
 are committed or deployed.
+
+## Protocol-path qualification increment (2026-12-17)
+
+Static execution trace against the same exact A90 binaries:
+
+- MediaSinkBase::routeMessage at 0x224250 routes message 0x8001
+  to handleStart at 0x22451c; 0x224520–0x224534 preserve the result.
+- MediaSinkBase::handleStart at 0x224118 calls vtable+0x34 at
+  0x224134 (VideoSink::handleMediaConfiguration 0x2b6f50), tests the
+  result at 0x224138–0x22413c, and only then invokes playbackStart
+  (vtable+0x2c, 0x2b6f6c). Both vtables were read from stock bcm_aap.
+- Media Stop at 0x22415c invokes playbackStop (0x2b6f7c ->
+  0x160814). That callback invokes h264ClearFrameBuffer, not
+  h264StreamingStop. The streaming export creates a type-5 ticket
+  at 0x8f50–0x8f68, dispatched at 0xa5e0; the active path sends a
+  custom GStreamer event at 0xaf84–0xafb4, not a pipeline NULL transition.
+  The separate type-3 Stop path requests NULL at 0xa988–0xa98c.
+
+This exposes a defect in the previous gate: it rejected even an unchanged
+profile if the factory pipeline was not NULL. The worker now acknowledges
+a validated same-profile request without modifying caps, render rectangle
+or pipeline state. Any actual profile change still requires confirmed NULL
+state with no pending transition. A different selection during active
+playback fails closed; no automatic stop is introduced into factory Media
+Stop. The exact 800x480 fallback remains possible when stopped.
+
+New integration fixture maps the actual candidate AAP ELF and newly built
+ARM companion LOAD segments and binds companion relocations and the three
+AAP import slots by symbol name. It executes the original message routing,
+Start handler, stock vtable entries, patched callback, actual ARM native
+producer/worker, actual Play callback and common frame helper. The
+protobuf parser, trace, semaphore, factory streaming exports, GLib queue,
+mutex, clock and GStreamer APIs are synthetic external shims; thread
+interleaving is explicit at usleep. The fixture does not execute the
+original target loader, the streaming worker executable, target decode or
+a phone stack. Host GStreamer tests independently exercise real pipeline
+state and caps identity.
+
+Observed: 79 tests passed, zero failures and zero skips (74 baseline,
+2 host repeat-Start tests, 3 ARM integrated protocol tests).
+Integrated tests cover success ordering (type-7, caps, worker completion,
+semaphore, Play, frame), invalid/timeout rejection and late ticket discard,
+same-profile active restart, active changed-profile rejection and stopped
+fallback. The original AAP and streaming ELF candidates are unchanged.
+Rebuilt companion SHA-256:
+`b79de3ca00c0536ae2923bdeeec6d996f1e285bdcefdaf94ce7ed6aeca91f93a`.
+
+For the full zero-skip suite, set `A90_TARGET_LIBS` to the directory
+containing the three exact target libraries in addition to the four
+`ETM_ORIGINAL_*` inputs above. The integration fixture compiles the ARM
+companion itself; it does not accept a previously built binary.
+
+Target loader/real scheduling qualification is still pending, and dual
+advertisement remains disabled. The recovered checkpoints contain no
+target interpreter or complete runtime dependency set, and no recovery-
+capable target bench is available in this execution environment.

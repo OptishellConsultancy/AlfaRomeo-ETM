@@ -151,6 +151,14 @@ class NativeStreamTests(unittest.TestCase):
         self.assertEqual(self.dispatch(2),1)
         self.assert_dimensions(1280,720)
 
+    def test_same_profile_acknowledgement_does_not_require_stopped_state(self):
+        self.assertEqual(self.attach(),1)
+        self.assertEqual(self.g.gst_element_set_state(self.pipeline,2),1)
+        self.assertEqual(self.dispatch(1),1)
+        self.assert_dimensions(800,480)
+        self.assertEqual(self.dispatch(2),-1)
+        self.assertEqual(self.stream.profile,1)
+
     def test_failed_link_rolls_back_source_connection(self):
         other=self.element(b"appsrc")
         self.assertTrue(self.g.gst_element_link(other,self.parser))

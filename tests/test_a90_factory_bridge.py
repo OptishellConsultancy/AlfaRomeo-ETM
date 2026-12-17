@@ -370,3 +370,20 @@ void h264StreamingPushData(unsigned char *data,unsigned size) {
                 self.marker()
                 worker.join(2)
             self.assertFalse(worker.is_alive())
+
+
+    def test_producer_repeat_start_active_pipeline(self):
+        self.open()
+        self.assertEqual(self.g.gst_element_set_state(self.pipeline, 2), 1)
+        for profile, expected in ((1, 1), (1, 1), (2, 0)):
+            worker = threading.Thread(target=lambda: self.b.a90_factory_queue_pop(self.queue), daemon=True)
+            worker.start()
+            try:
+                self.assertEqual(self.b.a90_aap_control(profile), expected)
+                self.assertEqual(self.b.a90_aap_control(5), expected)
+                self.assertEqual(self.actual_caps()[0], self.caps)
+                self.b.a90_aap_control(4)
+            finally:
+                self.marker()
+                worker.join(2)
+            self.assertFalse(worker.is_alive())
