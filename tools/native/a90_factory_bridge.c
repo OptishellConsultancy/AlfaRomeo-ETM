@@ -298,6 +298,8 @@ static int accept(unsigned profile)
         !gate_expired() ? submit_locked(profile) : 0;
     gate_request = id;
     unlock();
+    if (!id && allowed && submission_observer && completion_observer)
+        completion_observer(reserved, profile, 0);
     producer_unlock();
     if (!id)
         return 0;
@@ -313,6 +315,8 @@ static int accept(unsigned profile)
         if (gate_expired()) {
             reset_gate();
             unlock();
+            if (submission_observer && completion_observer)
+                completion_observer(id, profile, 0);
             producer_unlock();
             return 0;
         }
