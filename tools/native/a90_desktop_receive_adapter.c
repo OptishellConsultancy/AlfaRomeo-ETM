@@ -16,11 +16,22 @@ extern int a90_desktop_notification_wait(pthread_mutex_t *, unsigned long, unsig
 /* Original imports remain distinct from the replacement exports.
  * The event-handler relocation must be redirected only in the desktop
  * process. All calls outside the scoped receive delegate to factory code. */
+#ifndef A90_INTERPOSE
 extern void *factory_receive(void *, unsigned long, unsigned long)
     __asm__("_ZN19C_HMI_BaseTransport12GetEHMessageEmm");
+#endif
 #ifdef A90_INTERPOSE
 #include <dlfcn.h>
 #include <stdlib.h>
+typedef void *(*ReceiveFn)(void *, unsigned long, unsigned long);
+static void *factory_receive(void *transport, unsigned long ns, unsigned long sec)
+{
+    ReceiveFn receive = (ReceiveFn)dlsym(RTLD_NEXT,
+        "_ZN19C_HMI_BaseTransport12GetEHMessageEmm");
+    if (!receive)
+        abort();
+    return receive(transport, ns, sec);
+}
 typedef int (*TakeFn)(pthread_mutex_t *, unsigned long, unsigned long);
 static int factory_take(pthread_mutex_t *mutex, unsigned long ns, unsigned long sec)
 {
@@ -65,6 +76,15 @@ void *a90_desktop_receive(void *transport, unsigned long ns, unsigned long sec)
 }
 
 #ifdef A90_INTERPOSE
+void *interposed_receive(void *, unsigned long, unsigned long)
+    __asm__("_ZN19C_HMI_BaseTransport12GetEHMessageEmm");
+void *interposed_receive(void *transport, unsigned long ns, unsigned long sec)
+{
+    /* Only the verified desktop Body call site owns ILM dispatch. */
+    if ((uintptr_t)__builtin_return_address(0) != 0x2d76c)
+        return factory_receive(transport, ns, sec);
+    return a90_desktop_receive(transport, ns, sec);
+}
 int interposed_take(pthread_mutex_t *, unsigned long, unsigned long)
     __asm__("_ZN12CAKSemaphore18SemaphoreMutexTakeER15pthread_mutex_tmm");
 int interposed_take(pthread_mutex_t *mutex, unsigned long ns, unsigned long sec)
