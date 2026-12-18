@@ -2,6 +2,9 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 #include "a90_owner_mutex_wait.h"
+#ifdef A90_INTERPOSE
+#include "a90_glibc_compat.h"
+#endif
 
 /* Static evidence: A90 CAKSemaphore::SemaphoreMutexTake at 0x22200
  * takes mutex, nanoseconds, seconds in r0-r2 (no implicit this).

@@ -30,4 +30,10 @@ int a90_bridge_set_completion_observer(int (*observer)(uint32_t, unsigned, int))
 int a90_bridge_set_observers(int (*submit)(uint32_t, unsigned),
                              int (*complete)(uint32_t, unsigned, int),
                              void (*revoke)(void));
+
+#ifdef A90_INTERPOSE
+void a90_bridge_resolve(void);
+void a90_bridge_on_admit(void (*cb)(void));
+int a90_bridge_admitted(void);
+#endif
 #endif

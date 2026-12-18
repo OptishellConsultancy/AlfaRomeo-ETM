@@ -8,3 +8,4 @@
 *.7z*
 *.zip
 __pycache__/
+/build/

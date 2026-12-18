@@ -24,6 +24,7 @@ extern void *factory_receive(void *, unsigned long, unsigned long)
 #include <dlfcn.h>
 #include <stdlib.h>
 #include "a90_sha256.h"
+#include "a90_glibc_compat.h"
 /* The companion acts only inside the exact factory desktop executable with
  * the exact event-handler library whose offsets were verified statically.
  * Anywhere else every interposed call delegates to factory code. */
@@ -69,6 +70,7 @@ static int desktop_accepted(void)
     return accepted;
 }
 
+__attribute__((visibility("default")))
 int a90_desktop_companion_accepted(void)
 {
     return desktop_accepted();
@@ -133,6 +135,7 @@ void *a90_desktop_receive(void *transport, unsigned long ns, unsigned long sec)
 }
 
 #ifdef A90_INTERPOSE
+__attribute__((visibility("default")))
 void *interposed_receive(void *, unsigned long, unsigned long)
     __asm__("_ZN19C_HMI_BaseTransport12GetEHMessageEmm");
 void *interposed_receive(void *transport, unsigned long ns, unsigned long sec)
@@ -142,6 +145,7 @@ void *interposed_receive(void *transport, unsigned long ns, unsigned long sec)
         return factory_receive(transport, ns, sec);
     return a90_desktop_receive(transport, ns, sec);
 }
+__attribute__((visibility("default")))
 int interposed_take(pthread_mutex_t *, unsigned long, unsigned long)
     __asm__("_ZN12CAKSemaphore18SemaphoreMutexTakeER15pthread_mutex_tmm");
 int interposed_take(pthread_mutex_t *mutex, unsigned long ns, unsigned long sec)

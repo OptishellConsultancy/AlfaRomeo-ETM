@@ -12,11 +12,22 @@ extern void *factory_sink __asm__("_ZN14h264_streaming11m_videoSinkE");
 extern void *factory_caps __asm__("_ZN14h264_streaming12m_parserCapsE");
 extern void *factory_queue __asm__("_ZN14h264_streaming13m_TicketQueueE");
 
+#ifdef A90_INTERPOSE
+#include <dlfcn.h>
+#include <stdlib.h>
+#include "a90_glibc_compat.h"
+static int (*gst_element_link_filtered)(void *, void *, void *);
+static void (*gst_object_unref)(void *);
+static void *(*g_async_queue_pop)(void *);
+static void *(*g_async_queue_try_pop)(void *);
+static void (*g_async_queue_push)(void *, void *);
+#else
 extern int gst_element_link_filtered(void *, void *, void *);
 extern void gst_object_unref(void *);
 extern void *g_async_queue_pop(void *);
 extern void *g_async_queue_try_pop(void *);
 extern void g_async_queue_push(void *, void *);
+#endif
 extern uint64_t gst_util_get_timestamp(void);
 extern int usleep(unsigned);
 extern void h264StreamingPlay(void);
@@ -41,6 +52,9 @@ static uint64_t gate_started;
 static int (*completion_observer)(uint32_t, unsigned, int);
 static int (*submission_observer)(uint32_t, unsigned);
 static void (*revocation_observer)(void);
+#ifdef A90_INTERPOSE
+static void (*on_admit)(void);
+#endif
 
 /* The worker and producer use the same publication-time deadline. */
 #define ACK_NS UINT64_C(500000000)
@@ -170,13 +184,20 @@ static int consume(void *queue, void *ticket, int worker)
 
 void *a90_factory_queue_pop(void *queue)
 {
+    int notify = 0;
     lock();
     /* Only the first real blocking factory worker pop opens admission. */
     if (stream.pipeline && !active_queue && queue && queue == factory_queue) {
         active_queue = queue;
         open = 1;
+        notify = 1;
     }
     unlock();
+#ifdef A90_INTERPOSE
+    if (notify && on_admit) on_admit();
+#else
+    (void)notify;
+#endif
     for (;;) {
         void *ticket = g_async_queue_pop(queue);
         int shutdown = ticket && ((A90Ticket *)ticket)->type == 6;
@@ -409,3 +430,27 @@ void a90_aap_stop(void)
     h264StreamingStop();
     producer_unlock();
 }
+
+#ifdef A90_INTERPOSE
+void a90_bridge_resolve(void)
+{
+    gst_element_link_filtered = dlsym(RTLD_NEXT, "gst_element_link_filtered");
+    gst_object_unref = dlsym(RTLD_NEXT, "gst_object_unref");
+    g_async_queue_pop = dlsym(RTLD_NEXT, "g_async_queue_pop");
+    g_async_queue_try_pop = dlsym(RTLD_NEXT, "g_async_queue_try_pop");
+    g_async_queue_push = dlsym(RTLD_NEXT, "g_async_queue_push");
+    if (!gst_element_link_filtered || !gst_object_unref ||
+        !g_async_queue_pop || !g_async_queue_try_pop || !g_async_queue_push)
+        abort();
+}
+
+void a90_bridge_on_admit(void (*cb)(void)) { on_admit = cb; }
+
+int a90_bridge_admitted(void)
+{
+    lock();
+    int r = open && stream.pipeline && !enqueued && !outstanding;
+    unlock();
+    return r;
+}
+#endif

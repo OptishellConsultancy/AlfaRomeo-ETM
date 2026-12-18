@@ -94,8 +94,38 @@ exploit, or write the signed eMMC to run unsigned code. The engineering
 track produces a correct, bench-qualified implementation; whether it can
 be delivered depends entirely on D1/D2.
 
+## First-test companion build
+
+`tools/native/Makefile` produces `build/arm/liba90_fullscreen.so.1` (22 KB,
+ARMv7-a Thumb-2, GLIBC ≤ 2.17). Build via WSL:
+
+    cd tools/native && make
+
+The `.so` is an LD_PRELOAD companion for the desktop manager process.
+It interposes 7 symbols (5 GStreamer/GLib + 2 HMI) and auto-triggers
+the wide profile when the h264_streaming worker opens admission:
+
+1. `gst_element_link_filtered` → factory bridge attaches on pipeline build
+2. `g_async_queue_pop/try_pop/push` → bridge tracks worker queue lifecycle
+3. `gst_object_unref` → bridge tracks pipeline destruction
+4. `GetEHMessage` → desktop adapter drives ILM owner dispatch
+5. `SemaphoreMutexTake` → scoped notification timeout
+
+Auto-wide trigger: on first worker admission, submits a wide reconfigure
+ticket (stream caps 1280×720, overlay rect 1280×720); on completion, a
+monitor thread applies ILM geometry directly (surface source crops the
+120 px margins, layer/surface dest 1280×480 fullscreen).
+
+**First-test limitations:** no rollback on disconnect (stays wide until
+reboot), no frame margin proof (uncropped not verified from pixels), no
+sidebar suppression, no IPC-based projection owner. These are addressed
+in subsequent increments.
+
+**Deployment:** firmware installed via USB; FFC block re-signing has
+community solutions. The companion is added to the `HMI_BL_DesktopManager`
+service's `LD_PRELOAD=` line.
+
 ## Immediate next step
 
-B1 (decoded-frame margin proof) — fully offline, unblocked, and the
-keystone that makes crop admission depend on a real measurement. In
-parallel, D1 as soon as the firmware image is available.
+Firmware packaging: integrate the `.so` into a flashable FFC USB image
+using the community re-signing approach. Then bench test on the Giulia.
