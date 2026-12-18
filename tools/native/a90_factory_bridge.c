@@ -192,9 +192,11 @@ void *a90_factory_queue_try_pop(void *queue)
 {
     producer_lock();
     lock();
-    if (queue == active_queue)
+    int revoked = queue && queue == active_queue;
+    if (revoked)
         close_admission();
     unlock();
+    if (revoked && revocation_observer) revocation_observer();
     producer_unlock();
     for (;;) {
         void *ticket = g_async_queue_try_pop(queue);
@@ -236,12 +238,14 @@ void a90_factory_object_unref(void *object)
     if (tracked)
         producer_lock();
     lock();
-    if (object && object == stream.pipeline) {
+    int revoked = object && object == stream.pipeline;
+    if (revoked) {
         close_admission();
         active_queue = NULL;
         a90_stream_reset(&stream);
     }
     unlock();
+    if (tracked && revoked && revocation_observer) revocation_observer();
     gst_object_unref(object);
     if (tracked)
         producer_unlock();
