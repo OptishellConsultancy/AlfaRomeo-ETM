@@ -77,10 +77,13 @@ def main():
                                "-Werror", "-fPIC", "-c", str(source / name), "-o", obj],
                                check=True)
                 objects.append(obj)
+            event_link = Path(tmp) / "libhmi_event_handler.so"
+            if a.event:
+                event_link.symlink_to(a.event.resolve())
             subprocess.run(driver + ["-shared", "-nostdlib", "-Wl,--allow-shlib-undefined",
                            "-Wl,-soname,liba90_desktop_owner.so", "-o", str(a.output),
                            *objects, str(a.ilm.resolve()), str(a.libc.resolve())] +
-                           ([str(a.pthread.resolve())] if a.pthread else []) + ([str(a.event.resolve())] if a.event else []), check=True)
+                           ([str(a.pthread.resolve())] if a.pthread else []) + ([str(event_link)] if a.event else []), check=True)
         audit(a.output, a.ilm, a.libc, a.pthread, a.event)
     except BaseException:
         a.output.unlink(missing_ok=True)
