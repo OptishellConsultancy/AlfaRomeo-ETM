@@ -54,5 +54,12 @@ int main(void)
     if (pthread_mutex_trylock(notification) == 0) return 18;
     if (pthread_mutex_unlock(notification) || pthread_mutex_destroy(notification)) return 19;
     puts("PASS: empty factory queue preserves notification and queue mutex semantics");
+    /* Inactive transport: unrelated caller must retain factory behaviour. */
+    memset(transport.bytes, 0, sizeof(transport.bytes));
+    transport.bytes[5] = 1;
+    Receive original_receive = (Receive)dlsym(factory, "_ZN19C_HMI_BaseTransport12GetEHMessageEmm");
+    if (!original_receive || original_receive == receive) return 20;
+    if (receive(transport.bytes, 0, 0) != original_receive(transport.bytes, 0, 0)) return 21;
+    puts("PASS: unrelated receive caller retains factory return value");
     return 0;
 }
