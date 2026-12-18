@@ -38,6 +38,7 @@ static int open, enqueued, outstanding, completion;
 static uint32_t gate_request;
 static unsigned gate_profile;
 static uint64_t gate_started;
+static int (*completion_observer)(uint32_t, unsigned, int);
 
 /* The worker and producer use the same publication-time deadline. */
 #define ACK_NS UINT64_C(500000000)
@@ -243,6 +244,19 @@ void a90_factory_object_unref(void *object)
 }
 
 
+/* Register before selection; NULL restores the original offline gate.
+ * No observer replacement during an active selection or admitted stream. */
+int a90_bridge_set_completion_observer(int (*observer)(uint32_t, unsigned, int))
+{
+    producer_lock();
+    lock();
+    int ok = !gate_request && !gate_profile && !outstanding && !enqueued;
+    if (ok) completion_observer = observer;
+    unlock();
+    producer_unlock();
+    return ok;
+}
+
 /* Ack deadline is deliberately bounded below the factory three-second
  * StartVideoStream semaphore wait. Clock is the target GStreamer monotonic
  * timestamp; sleep is the existing factory runtime import. */
@@ -276,6 +290,16 @@ static int accept(unsigned profile)
         if (completion != A90_NOT_HANDLED) {
             int ok = completion == A90_APPLIED;
             outstanding = 0;
+            /* Keep the gate closed until the optional completion observer
+             * has returned. It runs on the producer thread without guard.
+             * The observer must be nonblocking and must not reenter bridge
+             * functions. The outer producer mutex serializes reset/Play. */
+            unlock();
+            if (completion_observer)
+                ok = completion_observer(id, profile, ok) == 1 && ok;
+            lock();
+            ok = ok && gate_request == id && open && !gate_expired()
+                && stream.profile == profile;
             gate_request = 0;
             gate_profile = ok ? profile : 0;
             unlock();
