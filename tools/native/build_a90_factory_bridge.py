@@ -9,6 +9,7 @@ import tempfile
 from elftools.elf.elffile import ELFFile
 from .build_a90_stream_reconfigure import LIBRARIES
 
+LIBC_HASH = "c60ee9fd45d8211be84640c3de420f968e5a3c04390f2f670a67a9fde16c5204"
 FACTORY_HASH = "a1edeb511d25e474125998753b480d286c7f6997aa9057ecf8a264f140017815"
 # Only these symbols are deliberately resolved by the original loader scope:
 FACTORY_GLOBALS = {
@@ -36,7 +37,7 @@ def verify(path, expected):
         raise ValueError(f"SHA256 mismatch: {path}")
 
 
-def audit(output, factory, libraries):
+def audit(output, factory, libraries, ipc=False):
     factory_symbols = symbols(factory)
     available = {name for library in libraries for name, (index, _) in symbols(library).items()
                  if index != "SHN_UNDEF"}
@@ -53,6 +54,8 @@ def audit(output, factory, libraries):
                         "a90_factory_queue_try_pop", "a90_factory_queue_push",
                         "a90_factory_object_unref", "a90_bridge_submit", "a90_bridge_take",
                         "a90_aap_control", "a90_aap_push", "a90_aap_stop"}
+    if ipc:
+        expected_exports |= {"a90_projection_register", "a90_projection_unregister"}
     if not expected_exports <= exports:
         raise ValueError("missing bridge exports")
     undefined = {name for name, (index, _) in output_symbols.items() if index == "SHN_UNDEF"}
@@ -63,6 +66,8 @@ def audit(output, factory, libraries):
         elf = ELFFile(f)
         needed = {tag.needed for tag in elf.get_section_by_name(".dynamic").iter_tags("DT_NEEDED")}
         expected = {"libgstreamer-1.0.so.0", "libgobject-2.0.so.0", "libgstvideo-1.0.so.0"}
+        if ipc:
+            expected.add("libc.so.6")
         if elf["e_machine"] != "EM_ARM" or elf.elfclass != 32 or not elf["e_flags"] & 0x400 or needed != expected:
             raise ValueError("unexpected ARM ABI or direct dependencies")
 
@@ -72,6 +77,7 @@ def main():
     p.add_argument("factory", type=Path)
     p.add_argument("target_lib_directory", type=Path)
     p.add_argument("output", type=Path)
+    p.add_argument("--ipc-libc", type=Path, help="Enable IPC registration using exact A90 libc")
     a = p.parse_args()
     verify(a.factory, FACTORY_HASH)
     libraries = []
@@ -79,6 +85,9 @@ def main():
         path = (a.target_lib_directory / name).resolve()
         verify(path, expected)
         libraries.append(path)
+    if a.ipc_libc:
+        verify(a.ipc_libc, LIBC_HASH)
+        libraries.append(a.ipc_libc.resolve())
     if a.output.exists():
         p.error("output already exists")
     source = Path(__file__).resolve().parent
@@ -92,7 +101,10 @@ def main():
                   "-target", "arm-linux-gnueabihf.2.23", "-mcpu=cortex_a9"]
         with tempfile.TemporaryDirectory() as tmp:
             objects = []
-            for name in ("a90_factory_bridge.c", "a90_stream_reconfigure.c"):
+            sources = ["a90_factory_bridge.c", "a90_stream_reconfigure.c"]
+            if a.ipc_libc:
+                sources.append("a90_projection_registration.c")
+            for name in sources:
                 obj = str(Path(tmp) / (name + ".o"))
                 subprocess.run(driver + ["-std=c11", "-O2", "-Wall", "-Wextra",
                                "-Werror", "-fPIC", "-c", str(source / name), "-o", obj],
@@ -101,7 +113,7 @@ def main():
             subprocess.run(driver + ["-shared", "-nostdlib", "-Wl,--allow-shlib-undefined",
                            "-Wl,-soname,liba90_factory_bridge.so", "-o", str(a.output),
                            *objects, *map(str, libraries)], check=True)
-        audit(a.output, a.factory, libraries)
+        audit(a.output, a.factory, libraries, ipc=bool(a.ipc_libc))
     except BaseException:
         a.output.unlink(missing_ok=True)
         raise
