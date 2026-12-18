@@ -39,6 +39,7 @@ static uint32_t gate_request;
 static unsigned gate_profile;
 static uint64_t gate_started;
 static int (*completion_observer)(uint32_t, unsigned, int);
+static int (*submission_observer)(uint32_t, unsigned);
 
 /* The worker and producer use the same publication-time deadline. */
 #define ACK_NS UINT64_C(500000000)
@@ -251,7 +252,26 @@ int a90_bridge_set_completion_observer(int (*observer)(uint32_t, unsigned, int))
     producer_lock();
     lock();
     int ok = !gate_request && !gate_profile && !outstanding && !enqueued;
-    if (ok) completion_observer = observer;
+    if (ok && !submission_observer) completion_observer = observer;
+    else ok = 0;
+    unlock();
+    producer_unlock();
+    return ok;
+}
+
+/* Install both observers atomically before starting a projection session.
+ * Callbacks are nonblocking and non-reentrant, under the producer barrier. */
+int a90_bridge_set_observers(int (*submit)(uint32_t, unsigned),
+                             int (*complete)(uint32_t, unsigned, int))
+{
+    if (!!submit != !!complete) return 0;
+    producer_lock();
+    lock();
+    int ok = !gate_request && !gate_profile && !outstanding && !enqueued;
+    if (ok) {
+        submission_observer = submit;
+        completion_observer = complete;
+    }
     unlock();
     producer_unlock();
     return ok;
@@ -266,7 +286,16 @@ static int accept(unsigned profile)
     lock();
     reset_gate();
     gate_started = gst_util_get_timestamp();
-    uint32_t id = submit_locked(profile);
+    /* Reserve the next identity while the producer barrier is held.
+     * Do not invoke external code under the queue guard. Revalidate the
+     * reservation after returning, before publishing any worker ticket. */
+    uint32_t reserved = next_id == UINT32_MAX ? 0 : next_id + 1;
+    unlock();
+    int allowed = !submission_observer ||
+        (reserved && submission_observer(reserved, profile) == 1);
+    lock();
+    uint32_t id = allowed && reserved && next_id == reserved - 1 &&
+        !gate_expired() ? submit_locked(profile) : 0;
     gate_request = id;
     unlock();
     producer_unlock();
