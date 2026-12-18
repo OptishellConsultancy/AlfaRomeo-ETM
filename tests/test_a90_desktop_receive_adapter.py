@@ -15,6 +15,8 @@ class DesktopReceiveAdapterTest(unittest.TestCase):
 #include "a90_ilm_session.h"
 extern void *a90_desktop_receive(void *, unsigned long, unsigned long);
 extern int a90_desktop_scoped_take(pthread_mutex_t *, unsigned long, unsigned long);
+extern int a90_desktop_caller_take(uintptr_t, uintptr_t, pthread_mutex_t *,
+                                   unsigned long, unsigned long);
 static int dispatches, bounded, factory;
 int a90_owner_dispatch(uint64_t now, uint64_t budget, A90IlmResult *r) {
     (void)now; assert(budget == 500); ++dispatches; *r=A90_ILM_FACTORY; return 0;
@@ -34,15 +36,24 @@ void *factory_receive(void *p, unsigned long n, unsigned long s) {
     assert(a90_desktop_scoped_take((pthread_mutex_t *)(b+0x24),n,s)
            == ((!n && !s) ? 17 : 23));
     assert(a90_desktop_scoped_take((pthread_mutex_t *)(b+0x0c),0,0)==23);
+    if (!n && !s) {
+        /* Only the verified notification return site is scoped. */
+        assert(a90_desktop_caller_take(0x19c28,0x19c28,(pthread_mutex_t *)(b+0x24),0,0)==17);
+        assert(a90_desktop_caller_take(0x19c5c,0x19c28,(pthread_mutex_t *)(b+0x24),0,0)==23);
+        assert(a90_desktop_caller_take(0x19c5c,0x19c28,(pthread_mutex_t *)(b+0x0c),0,0)==23);
+        assert(a90_desktop_caller_take(0x19c28,0,(pthread_mutex_t *)(b+0x24),0,0)==23);
+    }
     return p;
 }
 int main(void) {
     _Alignas(pthread_mutex_t) unsigned char transport[128]={0};
     assert(a90_desktop_receive(transport,0,0)==transport);
-    assert(dispatches==1 && bounded==1 && factory==1);
+    assert(dispatches==1 && bounded==2 && factory==4);
     assert(a90_desktop_scoped_take((pthread_mutex_t *)(transport+0x24),0,0)==23);
+    /* Outside the receive scope even the verified site keeps factory ABI. */
+    assert(a90_desktop_caller_take(0x19c28,0x19c28,(pthread_mutex_t *)(transport+0x24),0,0)==23);
     assert(a90_desktop_receive(transport,1,0)==transport);
-    assert(dispatches==1 && bounded==1 && factory==4);
+    assert(dispatches==1 && bounded==2 && factory==8);
     return 0;
 }
 """

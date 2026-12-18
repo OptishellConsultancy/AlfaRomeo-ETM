@@ -23,11 +23,26 @@ extern void *factory_receive(void *, unsigned long, unsigned long)
 #ifdef A90_INTERPOSE
 #include <dlfcn.h>
 #include <stdlib.h>
+#include "a90_sha256.h"
+/* The companion acts only inside the exact factory desktop executable with
+ * the exact event-handler library whose offsets were verified statically.
+ * Anywhere else every interposed call delegates to factory code. */
+#ifndef A90_DESKTOP_SHA256
+#define A90_DESKTOP_SHA256 "781564ff5dcfc4b60592d175c409da9186021b01f6904c4cf0d7c3b986c35f74"
+#endif
+#define A90_EVENT_SHA256 "80cd27f7ab6537c357f323cc724310ad5d6b154c2784ecb8bca40c1c6546dc02"
+/* Static evidence (event 80cd27f7): GetEHMessage at 0x19bf4 takes the
+ * notification mutex (+0x24) with the caller's timeout at 0x19c24, returning
+ * to +0x34; the queue mutex (+0x0c) take returns to +0x68. */
+#define A90_EVENT_RECEIVE_OFFSET 0x19bf4u
+#define A90_NOTIFICATION_RETURN 0x34u
 typedef void *(*ReceiveFn)(void *, unsigned long, unsigned long);
 typedef int (*TakeFn)(pthread_mutex_t *, unsigned long, unsigned long);
 static pthread_once_t factory_once = PTHREAD_ONCE_INIT;
 static ReceiveFn original_receive;
 static TakeFn original_take;
+static int accepted;
+static uintptr_t notification_site;
 
 static void resolve_factory(void)
 {
@@ -37,6 +52,26 @@ static void resolve_factory(void)
         "_ZN12CAKSemaphore18SemaphoreMutexTakeER15pthread_mutex_tmm");
     if (!original_receive || !original_take)
         abort();
+    Dl_info info;
+    accepted = dladdr((void *)original_receive, &info) && info.dli_fname &&
+               (uintptr_t)original_receive - (uintptr_t)info.dli_fbase ==
+                   A90_EVENT_RECEIVE_OFFSET &&
+               a90_sha256_file_matches("/proc/self/exe", A90_DESKTOP_SHA256) &&
+               a90_sha256_file_matches(info.dli_fname, A90_EVENT_SHA256);
+    if (accepted)
+        notification_site = (uintptr_t)original_receive + A90_NOTIFICATION_RETURN;
+}
+
+static int desktop_accepted(void)
+{
+    if (pthread_once(&factory_once, resolve_factory))
+        abort();
+    return accepted;
+}
+
+int a90_desktop_companion_accepted(void)
+{
+    return desktop_accepted();
 }
 
 static void *factory_receive(void *transport, unsigned long ns, unsigned long sec)
@@ -55,6 +90,7 @@ static int factory_take(pthread_mutex_t *mutex, unsigned long ns, unsigned long 
 #else
 extern int factory_take(pthread_mutex_t *, unsigned long, unsigned long)
     __asm__("_ZN12CAKSemaphore18SemaphoreMutexTakeER15pthread_mutex_tmm");
+static int desktop_accepted(void) { return 1; }
 #endif
 
 static _Thread_local pthread_mutex_t *notification;
@@ -67,9 +103,19 @@ int a90_desktop_scoped_take(pthread_mutex_t *mutex,
     return factory_take(mutex, ns, sec);
 }
 
+/* Only the verified notification take inside factory GetEHMessage may be
+ * scoped; every other caller, including the queue take, keeps factory ABI. */
+int a90_desktop_caller_take(uintptr_t caller, uintptr_t site, pthread_mutex_t *mutex,
+                            unsigned long ns, unsigned long sec)
+{
+    if (!notification || !site || caller != site)
+        return factory_take(mutex, ns, sec);
+    return a90_desktop_scoped_take(mutex, ns, sec);
+}
+
 void *a90_desktop_receive(void *transport, unsigned long ns, unsigned long sec)
 {
-    if (!transport || ns || sec || notification)
+    if (!transport || ns || sec || notification || !desktop_accepted())
         return factory_receive(transport, ns, sec);
 
     struct timespec now;
@@ -100,6 +146,10 @@ int interposed_take(pthread_mutex_t *, unsigned long, unsigned long)
     __asm__("_ZN12CAKSemaphore18SemaphoreMutexTakeER15pthread_mutex_tmm");
 int interposed_take(pthread_mutex_t *mutex, unsigned long ns, unsigned long sec)
 {
-    return a90_desktop_scoped_take(mutex, ns, sec);
+    if (!notification)
+        return factory_take(mutex, ns, sec);
+    return a90_desktop_caller_take((uintptr_t)__builtin_return_address(0),
+                                   desktop_accepted() ? notification_site : 0,
+                                   mutex, ns, sec);
 }
 #endif
