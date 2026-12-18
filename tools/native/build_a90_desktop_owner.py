@@ -54,7 +54,7 @@ def audit(output, ilm, libc, pthread=None, event=None, loader=None):
             soname = next(ELFFile(original).get_section_by_name(".dynamic").iter_tags("DT_SONAME")).soname
         if (elf["e_machine"] != "EM_ARM" or elf.elfclass != 32 or
                 not elf["e_flags"] & 0x400 or needed != ({soname, "libc.so.6"} | ({"libpthread.so.0"} if pthread else set()) | ({"libhmi_event_handler.so.25", "libdl.so.2"} if event else set()))):
-            raise ValueError("unexpected desktop ARM ABI or dependencies")
+            raise ValueError(f"unexpected desktop ARM ABI or dependencies: machine={elf['e_machine']}, class={elf.elfclass}, flags={elf['e_flags']:#x}, needed={sorted(needed)}")
 
 
 def main():
@@ -95,7 +95,7 @@ def main():
             event_link = Path(tmp) / "libhmi_event_handler.so"
             if a.event:
                 event_link.symlink_to(a.event.resolve())
-            subprocess.run(driver + ["-shared", "-nostdlib", "-Wl,--allow-shlib-undefined",
+            subprocess.run(driver + ["-shared", "-nostdlib", "-Wl,--no-as-needed", "-Wl,--allow-shlib-undefined",
                            "-Wl,-soname,liba90_desktop_owner.so", "-o", str(a.output),
                            *objects, str(a.ilm.resolve()), str(a.libc.resolve())] +
                            ([str(a.pthread.resolve())] if a.pthread else []) + ([str(event_link), str((a.libc.parent / "libdl.so.2").resolve())] if a.event else []), check=True)
