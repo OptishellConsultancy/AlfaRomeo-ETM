@@ -1,3 +1,6 @@
+#ifdef A90_INTERPOSE
+#define _GNU_SOURCE
+#endif
 #ifndef _POSIX_C_SOURCE
 #define _POSIX_C_SOURCE 200809L
 #endif
@@ -15,8 +18,22 @@ extern int a90_desktop_notification_wait(pthread_mutex_t *, unsigned long, unsig
  * process. All calls outside the scoped receive delegate to factory code. */
 extern void *factory_receive(void *, unsigned long, unsigned long)
     __asm__("_ZN19C_HMI_BaseTransport12GetEHMessageEmm");
+#ifdef A90_INTERPOSE
+#include <dlfcn.h>
+#include <stdlib.h>
+typedef int (*TakeFn)(pthread_mutex_t *, unsigned long, unsigned long);
+static int factory_take(pthread_mutex_t *mutex, unsigned long ns, unsigned long sec)
+{
+    TakeFn take = (TakeFn)dlsym(RTLD_NEXT,
+        "_ZN12CAKSemaphore18SemaphoreMutexTakeER15pthread_mutex_tmm");
+    if (!take)
+        abort();
+    return take(mutex, ns, sec);
+}
+#else
 extern int factory_take(pthread_mutex_t *, unsigned long, unsigned long)
     __asm__("_ZN12CAKSemaphore18SemaphoreMutexTakeER15pthread_mutex_tmm");
+#endif
 
 static _Thread_local pthread_mutex_t *notification;
 
@@ -46,3 +63,12 @@ void *a90_desktop_receive(void *transport, unsigned long ns, unsigned long sec)
     notification = 0;
     return message;
 }
+
+#ifdef A90_INTERPOSE
+int interposed_take(pthread_mutex_t *, unsigned long, unsigned long)
+    __asm__("_ZN12CAKSemaphore18SemaphoreMutexTakeER15pthread_mutex_tmm");
+int interposed_take(pthread_mutex_t *mutex, unsigned long ns, unsigned long sec)
+{
+    return a90_desktop_scoped_take(mutex, ns, sec);
+}
+#endif
