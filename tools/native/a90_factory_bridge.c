@@ -267,7 +267,8 @@ int a90_bridge_set_completion_observer(int (*observer)(uint32_t, unsigned, int))
 }
 
 /* Install both observers atomically before starting a projection session.
- * Callbacks are nonblocking and non-reentrant, under the producer barrier. */
+ * Callbacks are nonblocking and non-reentrant, under the producer barrier.
+ * Terminal completion also holds the queue guard. */
 int a90_bridge_set_observers(int (*submit)(uint32_t, unsigned),
                              int (*complete)(uint32_t, unsigned, int),
                              void (*revoke)(void))
@@ -330,18 +331,14 @@ static int accept(unsigned profile)
             return 0;
         }
         if (completion != A90_NOT_HANDLED) {
-            int ok = completion == A90_APPLIED;
+            /* Validate and publish under the same queue guard. Observers
+             * must be nonblocking and must not reenter any bridge API.
+             * The deadline bounds worker completion, not socket delivery. */
+            int ok = completion == A90_APPLIED && stream.pipeline
+                && stream.profile == profile;
             outstanding = 0;
-            /* Keep the gate closed until the optional completion observer
-             * has returned. It runs on the producer thread without guard.
-             * The observer must be nonblocking and must not reenter bridge
-             * functions. The outer producer mutex serializes reset/Play. */
-            unlock();
             if (completion_observer)
                 ok = completion_observer(id, profile, ok) == 1 && ok;
-            lock();
-            ok = ok && gate_request == id && open && !gate_expired()
-                && stream.pipeline && stream.profile == profile;
             gate_request = 0;
             gate_profile = ok ? profile : 0;
             unlock();
