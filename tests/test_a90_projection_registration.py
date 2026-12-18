@@ -9,7 +9,7 @@ class ProjectionRegistrationTests(unittest.TestCase):
     def test_registration(self):
         source = r"""
 #include <assert.h>
-#include "a90_projection_request.h"
+#include "a90_projection_selection.h"
 #include "a90_factory_bridge.h"
 extern int a90_projection_register(int,pid_t,uid_t);
 extern int a90_projection_unregister(void);
@@ -27,16 +27,17 @@ int main(void) {
     assert(!a90_projection_register(fd[0],getpid(),getuid()^1));
     assert(a90_projection_register(fd[0],getpid(),getuid()));
     assert(submit_cb && complete_cb && revoke_cb);
-    A90ProjectionAck q={1,2,3,2};
     uint8_t buf[A90_PROJECTION_WIRE_SIZE];
-    assert(a90_request_encode(buf,sizeof buf,&q));
-    assert(send(fd[1],buf,sizeof buf,0)==sizeof buf);
     assert(submit_cb(99,2));
+    assert(recv(fd[1],buf,sizeof buf,0)==A90_SELECTION_SIZE);
+    uint32_t worker; unsigned profile;
+    assert(a90_selection_decode(buf,A90_SELECTION_SIZE,&worker,&profile));
+    assert(worker==99 && profile==2);
     assert(complete_cb(99,2,1));
     assert(recv(fd[1],buf,sizeof buf,0)==sizeof buf);
     A90ProjectionCompletion c;
     assert(a90_projection_decode(buf,sizeof buf,&c));
-    assert(c.request==3 && c.selection==2 && c.applied==1);
+    assert(c.request==99 && c.selection==99 && c.lifetime==1 && c.applied==1);
     revoke_cb();
     assert(recv(fd[1],buf,sizeof buf,0)==0);
     assert(a90_projection_unregister());
