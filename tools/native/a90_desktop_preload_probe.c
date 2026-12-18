@@ -4,6 +4,8 @@
 #include <pthread.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdint.h>
+#include <time.h>
 typedef int (*Take)(pthread_mutex_t *, unsigned long, unsigned long);
 int main(void)
 {
@@ -22,5 +24,22 @@ int main(void)
     if (pthread_mutex_unlock(&mutex) != 0) return 5;
     if (pthread_mutex_destroy(&mutex) != 0) return 6;
     puts("PASS: interposed semaphore delegates to factory and acquires mutex");
+    typedef void *(*Receive)(void *, unsigned long, unsigned long);
+    Receive scoped = (Receive)dlsym(RTLD_DEFAULT, "a90_desktop_receive");
+    Receive receive = (Receive)dlsym(RTLD_DEFAULT, "_ZN19C_HMI_BaseTransport12GetEHMessageEmm");
+    if (!scoped || !receive || sizeof(pthread_mutex_t) != 24) return 7;
+    union { uint32_t align; unsigned char bytes[128]; } transport = {0};
+    transport.bytes[4] = 1;
+    pthread_mutex_t *notification = (pthread_mutex_t *)(transport.bytes + 0x24);
+    if (pthread_mutex_init(notification, NULL) || pthread_mutex_lock(notification)) return 8;
+    struct timespec start, end;
+    if (clock_gettime(CLOCK_MONOTONIC, &start)) return 9;
+    if (scoped(transport.bytes, 0, 0) != NULL) return 10;
+    if (clock_gettime(CLOCK_MONOTONIC, &end)) return 11;
+    int64_t elapsed = (int64_t)(end.tv_sec - start.tv_sec) * 1000000000 +
+                      end.tv_nsec - start.tv_nsec;
+    if (elapsed < 19000000 || elapsed > 1000000000) return 12;
+    if (pthread_mutex_unlock(notification) || pthread_mutex_destroy(notification)) return 13;
+    printf("PASS: scoped factory receive timeout (%lld ns)\\n", (long long)elapsed);
     return 0;
 }
