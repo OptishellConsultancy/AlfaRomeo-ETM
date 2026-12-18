@@ -60,6 +60,32 @@ below are searched for the latter, and for reusable format tooling.
    the same as producing an OEM-accepted signed update, and pursuing it
    would be the integrity bypass AGENTS.md forbids.
 
+## Access layers — what each control actually gates
+
+Three independent controls are easy to conflate. A tool that defeats one
+does nothing for the others.
+
+| Layer | What it gates | How it is reached | Relevance to our goals |
+|---|---|---|---|
+| **SGW (Security Gateway)** | Diagnostic *write* access to the internal CAN buses from the OBD-II port | **SGW bypass cable** (reroutes around the gateway) or Stellantis AutoAuth credentials | Owner has a bypass cable. Opens the PROXI-config and UDS routes below. Does **not** touch the ETM firmware signature. |
+| **PROXI / vehicle configuration** | Whether a *feature* (e.g. AA/CarPlay projection) is exposed at all | AlfaOBD / MES over CAN, once past SGW: reported bytes 157 (projection mode), 161 (AA/CarPlay), plus PROXI alignment | Enables the AA/CarPlay **feature**. Does **not** change HMI geometry — no fullscreen-1280×480 toggle exists here. |
+| **ETM firmware package signature** | Whether a flashed firmware image is accepted | OEM RSA-2048 private key signs `ETM_FFC.xml`; ETM verifies against its built-in public key | The wall for our **fullscreen HMI / bcm_aap** edits. Not reachable by SGW bypass or PROXI. |
+
+Key point: the **SGW bypass cable advances the legitimate config and
+diagnostic routes, not the firmware-signing problem.** The fullscreen work
+lives in `swfl_0000225f` (HMI) and `bcm_aap`, which only the signature
+layer gates.
+
+Where the SGW bypass *is* genuinely useful for this project:
+
+- **Performance Pages (Batch C) telemetry.** Past the SGW, read-only UDS
+  polling is the legitimate native signal source we need. AlfaRaceX
+  demonstrates exactly this: a UDS telemetry database polled every 500 ms
+  (oil temp, pressure, boost, etc.). This is read-only diagnostics on the
+  owner's own vehicle — no signature issue — and a real candidate transport
+  for the DID decoders in `a90_performance_decode.h`.
+- **Enabling the AA feature** as a precondition, if not already active.
+
 ## Open leads
 
 - Confirm the **WiTech / proxi configuration** scope: which ETM features
@@ -70,6 +96,10 @@ below are searched for the latter, and for reusable format tooling.
   (web archive), for any documented engineering/developer mode.
 - Whether `gen3_my20` encryption implies a different (possibly
   manufacturer-only) delivery that rules out even the historical approach.
+- **Map the A90 UDS telemetry contract** (past SGW) against the existing
+  `a90_performance_decode.h` DIDs — the most actionable legitimate lead,
+  since it needs no firmware change. Cross-check AlfaRaceX's published
+  DID/PID set for the Giorgio platform.
 
 ## Not pursued
 
