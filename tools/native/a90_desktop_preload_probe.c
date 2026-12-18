@@ -39,7 +39,20 @@ int main(void)
     int64_t elapsed = (int64_t)(end.tv_sec - start.tv_sec) * 1000000000 +
                       end.tv_nsec - start.tv_nsec;
     if (elapsed < 19000000 || elapsed > 1000000000) return 12;
-    if (pthread_mutex_unlock(notification) || pthread_mutex_destroy(notification)) return 13;
-    printf("PASS: scoped factory receive timeout (%lld ns)\\n", (long long)elapsed);
+    if (pthread_mutex_unlock(notification)) return 13;
+    printf("PASS: scoped factory receive timeout (%lld ns)\n", (long long)elapsed);
+    /* Active transport, empty intrusive list, available notification. */
+    pthread_mutex_t *queue = (pthread_mutex_t *)(transport.bytes + 0x0c);
+    if (pthread_mutex_init(queue, NULL)) return 14;
+    uint32_t head = (uint32_t)(uintptr_t)(transport.bytes + 108);
+    memcpy(transport.bytes + 108, &head, sizeof(head));
+    memcpy(transport.bytes + 112, &head, sizeof(head));
+    if (scoped(transport.bytes, 0, 0) != NULL) return 15;
+    if (pthread_mutex_trylock(queue) != 0) return 16;
+    if (pthread_mutex_unlock(queue) || pthread_mutex_destroy(queue)) return 17;
+    /* Factory consumes the notification when the queue is empty. */
+    if (pthread_mutex_trylock(notification) == 0) return 18;
+    if (pthread_mutex_unlock(notification) || pthread_mutex_destroy(notification)) return 19;
+    puts("PASS: empty factory queue preserves notification and queue mutex semantics");
     return 0;
 }
