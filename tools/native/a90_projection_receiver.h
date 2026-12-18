@@ -11,8 +11,8 @@ static inline int a90_receiver_step(int *fd, pid_t pid, uid_t uid,
     uint64_t now, A90IlmResult *result)
 {
     if (!fd || !d || !e || !p || !result) return -1;
-    if (*fd < 0 || e->closing ||
-        a90_deadline_check(d,e,p,now,result)<0) goto fail;
+    if (*fd < 0 || e->closing) goto fail;
+    if (a90_deadline_check(d,e,p,now,result)<0) goto closed;
     int rc=a90_ipc_receive(*fd,pid,uid,e,p,result);
     if (rc<0) goto closed;
     if (a90_deadline_check(d,e,p,now,result)<0) goto closed;
