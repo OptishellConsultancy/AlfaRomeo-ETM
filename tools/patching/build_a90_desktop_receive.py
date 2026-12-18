@@ -23,7 +23,7 @@ def build(original):
     versions = elf.get_section_by_name(".gnu.version")
     _, first_export = struct.unpack_from("<II", elf.get_section_by_name(".gnu.hash").data())
     index = 0x29
-    if sym.get_symbol(index).name != ORIGINAL or sym.get_symbol(index)["st_shndx"] != "SHN_UNDEF" or index >= first_export:
+    if sym.get_symbol(index).name != ORIGINAL or sym.get_symbol(index)["st_shndx"] != "SHN_UNDEF":
         raise ValueError("unexpected receive symbol")
     if struct.unpack_from("<H", versions.data(), index*2)[0] not in (0, 1):
         raise ValueError("versioned receive import")
@@ -38,6 +38,28 @@ def build(original):
     strings.extend(REPLACEMENT.encode()+b"\0")
     needed = len(strings)
     strings.extend(COMPANION.encode()+b"\0")
+    # Preserve symbol indices and relocation references. Rebuild GNU hash
+    # with one bucket, so renamed symbols need no dynsym reordering.
+    gh = elf.get_section_by_name(".gnu.hash")
+    def gnu_hash(name):
+        h = 5381
+        for b in name.encode():
+            h = (h * 33 + b) & 0xffffffff
+        return h
+    hashes = [gnu_hash(REPLACEMENT if i == index else sym.get_symbol(i).name)
+              for i in range(first_export, sym.num_symbols())]
+    if not hashes:
+        raise ValueError("empty GNU hash chain")
+    bloom = 0
+    for h in hashes:
+        bloom |= (1 << (h % 32)) | (1 << ((h >> 13) % 32))
+    chain = [h & ~1 for h in hashes]
+    chain[-1] |= 1
+    rebuilt = struct.pack("<6I", 1, first_export, 1, 13, bloom, first_export)
+    rebuilt += struct.pack("<%dI" % len(chain), *chain)
+    if len(rebuilt) > gh["sh_size"]:
+        raise ValueError("GNU hash capacity exceeded")
+    out[gh["sh_offset"]:gh["sh_offset"]+gh["sh_size"]] = rebuilt.ljust(gh["sh_size"], b"\0")
     # Move PHDR and dynstr to a new mapped read-only segment. Keep the
     # executable entry, original LOAD addresses and all instructions intact.
     if (elf["e_phoff"], elf["e_phentsize"], elf["e_phnum"]) != (52, 32, 8):
