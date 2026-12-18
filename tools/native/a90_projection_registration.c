@@ -18,7 +18,7 @@ static int complete(uint32_t id,unsigned profile,int applied)
 {
     return a90_push_complete(&binding,id,profile,applied);
 }
-static void revoke(void)
+static void projection_revoke(void)
 {
     a90_push_revoke(&binding);
 }
@@ -28,7 +28,7 @@ int a90_projection_register(int fd,pid_t pid,uid_t uid)
     if (binding.fd>=0 || !a90_ipc_peer(fd,pid,uid)) return 0;
     A90ProjectionPush next={.fd=fd,.pid=pid,.uid=uid};
     binding=next;
-    if (!a90_bridge_set_observers(submit,complete,revoke)) {
+    if (!a90_bridge_set_observers(submit,complete,projection_revoke)) {
         binding.fd=-1;
         return 0;
     }
