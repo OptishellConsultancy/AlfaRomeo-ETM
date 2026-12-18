@@ -43,8 +43,8 @@ def audit(output, ilm, libc, pthread=None, event=None, loader=None):
     required = EXPORTS | ({"a90_desktop_notification_wait"} if pthread else set())
     if event:
         required |= {"a90_desktop_receive", "a90_desktop_scoped_take"}
-        if not (EVENT_IMPORTS - {"_ZN12CAKSemaphore18SemaphoreMutexTakeER15pthread_mutex_tmm"}) <= imports or "_ZN12CAKSemaphore18SemaphoreMutexTakeER15pthread_mutex_tmm" not in exports or "dlsym" not in imports:
-            raise ValueError("missing original event-handler imports")
+        if not EVENT_IMPORTS <= exports or EVENT_IMPORTS & imports or "dlsym" not in imports:
+            raise ValueError("missing event-handler interposition exports")
     if not required <= exports or not ILM_IMPORTS <= imports or imports - available:
         raise ValueError(f"unexpected desktop symbols: {sorted(imports - available)}")
     with output.open("rb") as f:
