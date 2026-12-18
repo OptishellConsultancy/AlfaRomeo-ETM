@@ -10,6 +10,7 @@ from elftools.elf.elffile import ELFFile
 from .build_a90_factory_bridge import LIBC_HASH, symbols, verify
 
 ILM_HASH = "a0392903444e0546dbb6c726df2b07a0192afbe2aa4cb39b28c72ecdd494cad5"
+PTHREAD_HASH = "2a8e68e51d84f578ba1040410ce5b61836fd3eeeea8224964f608310c996c855"
 EXPORTS = {"a90_owner_surface_open", "a90_owner_dispatch", "a90_owner_observe",
            "a90_owner_surface_close", "a90_owner_poll_fd", "a90_owner_selection_token"}
 ILM_IMPORTS = {"ilm_getPropertiesOfSurface", "ilm_getPropertiesOfLayer",
@@ -44,12 +45,9 @@ def main():
     p.add_argument("libc", type=Path)
     p.add_argument("output", type=Path)
     p.add_argument("--pthread", type=Path)
-    p.add_argument("--pthread-sha256")
     a = p.parse_args()
-    if bool(a.pthread) != bool(a.pthread_sha256):
-        p.error("--pthread and --pthread-sha256 must be supplied together")
     if a.pthread:
-        verify(a.pthread, a.pthread_sha256)
+        verify(a.pthread, PTHREAD_HASH)
     verify(a.ilm, ILM_HASH)
     verify(a.libc, LIBC_HASH)
     if a.output.exists():
