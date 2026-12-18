@@ -299,7 +299,7 @@ static int accept(unsigned profile)
                 ok = completion_observer(id, profile, ok) == 1 && ok;
             lock();
             ok = ok && gate_request == id && open && !gate_expired()
-                && stream.profile == profile;
+                && stream.pipeline && stream.profile == profile;
             gate_request = 0;
             gate_profile = ok ? profile : 0;
             unlock();
