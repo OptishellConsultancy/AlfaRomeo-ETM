@@ -51,6 +51,18 @@ int main(void) {
     assert(r==A90_ILM_ROLLBACK_PENDING && ends==1);
     assert(a90_desktop_close(&d)==A90_ILM_FACTORY);
     a90_push_revoke(&p);
+    /* A restarted producer begins at worker ID 1 on a new connection. */
+    assert(socketpair(AF_UNIX,SOCK_SEQPACKET,0,fd)==0);
+    p=(A90ProjectionPush){.fd=fd[1],.pid=getpid(),.uid=getuid()};
+    assert(a90_desktop_open(&d,fd[0],getpid(),getuid(),1)==A90_ILM_REJECTED);
+    assert(a90_desktop_open(&d,fd[0],getpid(),getuid(),2)==A90_ILM_FACTORY);
+    assert(a90_push_select(&p,1,1));
+    assert(a90_push_complete(&p,1,1,1));
+    assert(a90_push_receiver_step(&d,300,20,&r)==1);
+    assert(a90_push_receiver_step(&d,301,20,&r)==1);
+    assert(d.events.session.selection==2 && d.events.session.profile==1);
+    assert(a90_desktop_close(&d)==A90_ILM_FACTORY);
+    a90_push_revoke(&p);
     return 0;
 }
 """
