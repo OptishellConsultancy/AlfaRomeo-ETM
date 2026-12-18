@@ -35,6 +35,8 @@ static inline A90IlmResult a90_desktop_open(A90ProjectionDesktop *s,
     A90IlmResult r=a90_events_open(&s->events,lifetime);
     if (r!=A90_ILM_FACTORY) return r;
     s->fd=fd; s->pid=pid; s->uid=uid;
+    /* Worker identities are scoped to the authenticated connection. */
+    s->next_request=0;
     s->next_selection=0;
     return r;
 }
