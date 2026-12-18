@@ -11,8 +11,12 @@ class ProjectionPushTests(unittest.TestCase):
 #include <assert.h>
 #include "a90_projection_push.h"
 #include "a90_projection_push_receiver.h"
-#include "a90_projection_desktop.h"
+#include "a90_projection_desktop_owner.c"
 static int ends;
+A90IlmResult a90_ilm_observe(A90IlmSession *s,uint64_t g,uint64_t q,const A90GeometryInput *input) {
+    (void)s; (void)g; (void)q; (void)input;
+    return A90_ILM_REJECTED;
+}
 A90IlmResult a90_ilm_begin(A90IlmSession *s,uint64_t g) {
     s->generation=g; s->active=1; s->selection=0; return A90_ILM_FACTORY;
 }
@@ -62,6 +66,21 @@ int main(void) {
     assert(a90_push_receiver_step(&d,301,20,&r)==1);
     assert(d.events.session.selection==2 && d.events.session.profile==1);
     assert(a90_desktop_close(&d)==A90_ILM_FACTORY);
+    a90_push_revoke(&p);
+    ends=0;
+    assert(a90_owner_dispatch(400,20,&r)==0 && r==A90_ILM_FACTORY);
+    assert(ends==0);
+    assert(socketpair(AF_UNIX,SOCK_SEQPACKET,0,fd)==0);
+    p=(A90ProjectionPush){.fd=fd[1],.pid=getpid(),.uid=getuid()};
+    assert(a90_owner_surface_open(fd[0],getpid(),getuid(),1)==A90_ILM_FACTORY);
+    assert(a90_push_select(&p,1,2));
+    assert(a90_owner_dispatch(401,20,&r)==1);
+    assert(a90_owner_dispatch(421,20,&r)==-1);
+    assert(r==A90_ILM_ROLLBACK_PENDING && ends==1);
+    assert(a90_owner_poll_fd()==-1);
+    assert(a90_owner_dispatch(422,20,&r)==0 && r==A90_ILM_FACTORY);
+    assert(ends==2);
+    assert(a90_owner_dispatch(423,20,&r)==0 && ends==2);
     a90_push_revoke(&p);
     return 0;
 }
