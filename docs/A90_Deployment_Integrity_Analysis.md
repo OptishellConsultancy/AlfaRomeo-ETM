@@ -79,6 +79,49 @@ to defeat it) is the decisive Batch E step. Until it is done, the honest
 status is: **fullscreen AA is engineering-complete-in-progress but has no
 confirmed legitimate deployment path.**
 
+## D1 findings — `btld_00001aba` extracted and first-pass characterized
+
+Extracted offline from the verified firmware (`GIORGIO_L1_19163A.090_000_061.bin`,
+SHA `7ef17228…`, MD5 `effa07eb…`) via its FFC manifest.
+
+| Fact | Value |
+|---|---|
+| FFC absolute source offset | `0x166AEAA` |
+| Block version | `090_000_049` (bootloader versioned separately from the 061 app) |
+| Segments | 4, each 1:1 (uncompressed), target base `0x40000`, span `0xC0000` (786,432 B) |
+| Block SHA-256 (source and assembled image) | `349eb65a…` — **matches** the recorded block hash |
+
+First-pass analysis of the assembled image:
+
+- **Not encrypted.** Overall entropy 4.7; per-64 KB 3.5–6.9 over the first
+  half, then a near-zero fill tail — raw code/tables, not a ciphertext.
+- **No ASCII strings** — no U-Boot/barebox banner, no paths, no crypto-library
+  names. Begins with ARM-Thumb-style code and structured (incrementing)
+  tables. This is a **low-level loader stage**, not the Linux/U-Boot stage.
+- **No `gzip`/`xz`/`FIT`/`uImage`/i.MX-IVT magic** in the scanned header, and
+  no `dm-verity`/`mmcblk`/`ubi`/`rootfs`/`verify`/`RSA`/`SHA` artifacts.
+
+**What this does and does not settle.** It does **not** reveal any runtime
+re-verification of the rootfs/HMI partitions — but absence of strings in a
+low-level stage is not proof of absence. A definitive answer needs:
+
+1. Disassembly of this stage and of the main application boot chain (the
+   kernel/FIT and the stage that mounts `mmcblk2p3`), to see whether any
+   stage hashes/signature-checks the app partitions at boot; and
+2. the SoC secure-boot configuration (e.g. i.MX HAB SRK fuses), which lives
+   in mask ROM and efuses — **not** in this firmware image at all, so it
+   cannot be determined from these files alone.
+
+**Deployment bottom line, unchanged by D1.** Even if no runtime rootfs
+re-verification exists, deploying the companion still requires a *legitimate*
+way to write the signed eMMC partitions (root on the ETM). The SGW bypass
+does not provide that, and obtaining it by exploit is out of scope. So the
+honest status remains: **no confirmed legitimate deployment path for the
+fullscreen companion.** D1 narrowed, but did not open, the question.
+
+Artifacts (kept outside Git, with the firmware): `btld_00001aba.img` under
+the firmware extraction directory.
+
 ## Out of scope
 
 Obtaining root by exploit, remounting/writing the signed eMMC to run
