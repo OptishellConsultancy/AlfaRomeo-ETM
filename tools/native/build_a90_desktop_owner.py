@@ -11,6 +11,7 @@ from .build_a90_factory_bridge import LIBC_HASH, symbols, verify
 
 ILM_HASH = "a0392903444e0546dbb6c726df2b07a0192afbe2aa4cb39b28c72ecdd494cad5"
 PTHREAD_HASH = "2a8e68e51d84f578ba1040410ce5b61836fd3eeeea8224964f608310c996c855"
+LOADER_HASH = "679136f35a8bb3202782e77b6a9b478d638b10cd250c591a48c32a4833bfbfa4"
 EVENT_HASH = "80cd27f7ab6537c357f323cc724310ad5d6b154c2784ecb8bca40c1c6546dc02"
 EVENT_IMPORTS = {"_ZN19C_HMI_BaseTransport12GetEHMessageEmm",
                  "_ZN12CAKSemaphore18SemaphoreMutexTakeER15pthread_mutex_tmm"}
@@ -22,9 +23,14 @@ ILM_IMPORTS = {"ilm_getPropertiesOfSurface", "ilm_getPropertiesOfLayer",
                "ilm_commitChanges"}
 
 
-def audit(output, ilm, libc, pthread=None, event=None):
+def audit(output, ilm, libc, pthread=None, event=None, loader=None):
     available = {name for path in (ilm, libc) + ((pthread,) if pthread else ()) + ((event,) if event else ())
                  for name, (index, _) in symbols(path).items() if index != "SHN_UNDEF"}
+    if loader:
+        verify(loader, LOADER_HASH)
+        if symbols(loader).get("__tls_get_addr", ("SHN_UNDEF", None))[0] == "SHN_UNDEF":
+            raise ValueError("loader does not export TLS resolver")
+        available.add("__tls_get_addr")
     syms = symbols(output)
     exports = {name for name, (index, bind) in syms.items()
                if index != "SHN_UNDEF" and bind == "STB_GLOBAL"}
@@ -54,7 +60,10 @@ def main():
     p.add_argument("--pthread", type=Path)
     p.add_argument("--event", type=Path)
     a = p.parse_args()
+    loader = None
     if a.event:
+        loader = a.libc.parent / "ld-linux-armhf.so.3"
+        verify(loader, LOADER_HASH)
         if not a.pthread:
             p.error("--event requires --pthread")
         verify(a.event, EVENT_HASH)
@@ -84,7 +93,7 @@ def main():
                            "-Wl,-soname,liba90_desktop_owner.so", "-o", str(a.output),
                            *objects, str(a.ilm.resolve()), str(a.libc.resolve())] +
                            ([str(a.pthread.resolve())] if a.pthread else []) + ([str(event_link)] if a.event else []), check=True)
-        audit(a.output, a.ilm, a.libc, a.pthread, a.event)
+        audit(a.output, a.ilm, a.libc, a.pthread, a.event, loader)
     except BaseException:
         a.output.unlink(missing_ok=True)
         raise
