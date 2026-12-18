@@ -16,6 +16,7 @@ Progress on the first does not imply the second.
 | Input coordinate map | `a90_fullscreen_input.h` | Built, gated on admitted wide session. **Not wired** to the real AA input encoder. |
 | Sidebar policy | `a90_sidebar_policy.h` | Built. **Not wired** to real HMI foreground/interruption or the placeholder. |
 | Decoded-frame diagnostic | `a90_pixel_probe.h` | Bench RGB24 reference verify (1280×720). Not a production admission credential. |
+| **Decoded-frame margin proof (B1)** | `a90_frame_margin.c`, `a90_fullscreen_admit.h` | **Done.** Proves 1280×720 with exactly 120 uniform letterbox rows top/bottom from the pixels alone; sole constructor of `uncropped`. A failing frame cannot admit the wide crop (host + ARM tested). |
 
 The hard architectural choices are already correct: one crop owner, margins
 removed once at the surface source, `uncropped` never inferred from
@@ -27,16 +28,19 @@ Ordered by value and by what evidence each needs. "Offline" = host +
 QEMU-ARM against verified libraries. "Bench" = needs a recovery-capable
 unit (authorization + recovery required by AGENTS.md).
 
-### B1. Decoded-frame margin proof  *(offline; keystone)*
-Make `uncropped=1` impossible to set except from an independent frame
-measurement. Add `a90_frame_margin.*`: take a captured decoded frame
-(plane, stride, dims), confirm 1280×720 with the top/bottom 120 rows as
-letterbox margin and the central 1280×480 as content, and emit a
-measurement token the observe path requires. Generalizes `a90_pixel_probe`
-from the exact synthetic pattern to a margin check. Framed as bench
-diagnostic, not a production credential. Host tests for pass, wrong size,
-wrong margin, partial/短 buffers.
-**Evidence available now:** yes (synthetic frames). **Blocks:** nothing.
+### B1. Decoded-frame margin proof  *(offline; keystone)*  — DONE
+`a90_frame_margin_verify` proves, from the captured decoded pixels alone,
+that the frame is 1280×720 with exactly 120 uniform letterbox rows at top
+and bottom and content reaching both active edges (pinning the margin to
+120, not 119 or 121). The fill is sampled from the frame, not trusted from
+the caller. `a90_fullscreen_admit.h` makes this the sole constructor of
+`A90GeometryInput.uncropped`, so a frame that fails the proof yields
+`uncropped=0` and the geometry planner refuses the wide crop. Verified
+host + emulated ARM: `test_a90_frame_margin` (valid bpp1/3, non-zero fill,
+padded stride; wrong dims/bpp, short buffer, dirty margins, inner band,
+119/121 boundaries) and `test_a90_fullscreen_admit` (proved frame → WIDE;
+failing frame → REJECTED with factory geometry untouched). Full suite
+150 passed, 28 skipped. Bench diagnostic, not a cryptographic credential.
 
 ### B2. Input coordinate ABI recovery  *(needs library evidence)*
 Before wiring `a90_fullscreen_coded_pixel`, establish the native AA input
