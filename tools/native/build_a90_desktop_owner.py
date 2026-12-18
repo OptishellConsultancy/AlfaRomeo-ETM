@@ -12,7 +12,7 @@ from .build_a90_factory_bridge import LIBC_HASH, symbols, verify
 ILM_HASH = "a0392903444e0546dbb6c726df2b07a0192afbe2aa4cb39b28c72ecdd494cad5"
 PTHREAD_HASH = "2a8e68e51d84f578ba1040410ce5b61836fd3eeeea8224964f608310c996c855"
 LOADER_HASH = "679136f35a8bb3202782e77b6a9b478d638b10cd250c591a48c32a4833bfbfa4"
-DL_HASH = "47e7fd34ee06a6a0f66d8425c08c90bcabb74ed0b104a70772e0b5e4d36fe"
+DL_HASH = "47e7fd34ee06a6a0f66d8425c08c90bcabb74ed0b104a70772e0b5e4d36feec5"
 EVENT_HASH = "80cd27f7ab6537c357f323cc724310ad5d6b154c2784ecb8bca40c1c6546dc02"
 EVENT_IMPORTS = {"_ZN19C_HMI_BaseTransport12GetEHMessageEmm",
                  "_ZN12CAKSemaphore18SemaphoreMutexTakeER15pthread_mutex_tmm"}
