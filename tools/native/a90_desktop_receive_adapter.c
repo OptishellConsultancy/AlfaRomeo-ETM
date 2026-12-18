@@ -1,0 +1,48 @@
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
+#include <pthread.h>
+#include <stdint.h>
+#include <time.h>
+#include "a90_ilm_session.h"
+
+extern int a90_owner_dispatch(uint64_t, uint64_t, A90IlmResult *);
+extern int a90_owner_poll_fd(void);
+extern int a90_desktop_notification_wait(pthread_mutex_t *, unsigned long, unsigned long);
+
+/* Original imports remain distinct from the replacement exports.
+ * The event-handler relocation must be redirected only in the desktop
+ * process. All calls outside the scoped receive delegate to factory code. */
+extern void *factory_receive(void *, unsigned long, unsigned long)
+    __asm__("_ZN19C_HMI_BaseTransport12GetEHMessageEmm");
+extern int factory_take(pthread_mutex_t *, unsigned long, unsigned long)
+    __asm__("_ZN12CAKSemaphore18SemaphoreMutexTakeER15pthread_mutex_tmm");
+
+static _Thread_local pthread_mutex_t *notification;
+
+int a90_desktop_scoped_take(pthread_mutex_t *mutex,
+                            unsigned long ns, unsigned long sec)
+{
+    if (notification && mutex == notification && !ns && !sec)
+        return a90_desktop_notification_wait(mutex, ns, sec);
+    return factory_take(mutex, ns, sec);
+}
+
+void *a90_desktop_receive(void *transport, unsigned long ns, unsigned long sec)
+{
+    if (!transport || ns || sec || notification)
+        return factory_receive(transport, ns, sec);
+
+    struct timespec now;
+    A90IlmResult result;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) == 0)
+        (void)a90_owner_dispatch((uint64_t)now.tv_sec * 1000 +
+                                (uint64_t)now.tv_nsec / 1000000, 500, &result);
+
+    /* Verified A90 transport notification mutex offset. The queue mutex
+     * at +0x0c and all other threads retain the original semaphore ABI. */
+    notification = (pthread_mutex_t *)((unsigned char *)transport + 0x24);
+    void *message = factory_receive(transport, ns, sec);
+    notification = 0;
+    return message;
+}
