@@ -24,7 +24,7 @@ static inline int a90_push_receiver_step(A90ProjectionDesktop *s,
             !a90_selection_decode(buf,(size_t)n,&id,&profile) ||
             id<=s->next_request) goto fail;
         /* Restore old geometry before accepting evidence for new selection. */
-        *result=a90_events_ack(&s->events,s->events.lifetime,id,0);
+        *result=a90_events_ack(&s->events,s->events.lifetime,(uint64_t)id*2-1,0);
         if (*result!=A90_ILM_FACTORY) goto fail;
         s->pending=(A90ProjectionAck){s->events.lifetime,id,id,profile};
         s->next_request=id;
@@ -43,8 +43,7 @@ static inline int a90_push_receiver_step(A90ProjectionDesktop *s,
         uint64_t selection=s->pending.selection;
         s->pending.request=0; s->deadline.request=0;
         if (!c.applied) goto fail;
-        if (selection==UINT64_MAX) goto fail;
-        *result=a90_events_ack(&s->events,s->events.lifetime,selection+1,profile);
+        *result=a90_events_ack(&s->events,s->events.lifetime,selection*2,profile);
         if (*result!=A90_ILM_FACTORY) goto fail;
         return 1;
     }
