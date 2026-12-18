@@ -24,22 +24,33 @@ extern void *factory_receive(void *, unsigned long, unsigned long)
 #include <dlfcn.h>
 #include <stdlib.h>
 typedef void *(*ReceiveFn)(void *, unsigned long, unsigned long);
+typedef int (*TakeFn)(pthread_mutex_t *, unsigned long, unsigned long);
+static pthread_once_t factory_once = PTHREAD_ONCE_INIT;
+static ReceiveFn original_receive;
+static TakeFn original_take;
+
+static void resolve_factory(void)
+{
+    original_receive = (ReceiveFn)dlsym(RTLD_NEXT,
+        "_ZN19C_HMI_BaseTransport12GetEHMessageEmm");
+    original_take = (TakeFn)dlsym(RTLD_NEXT,
+        "_ZN12CAKSemaphore18SemaphoreMutexTakeER15pthread_mutex_tmm");
+    if (!original_receive || !original_take)
+        abort();
+}
+
 static void *factory_receive(void *transport, unsigned long ns, unsigned long sec)
 {
-    ReceiveFn receive = (ReceiveFn)dlsym(RTLD_NEXT,
-        "_ZN19C_HMI_BaseTransport12GetEHMessageEmm");
-    if (!receive)
+    if (pthread_once(&factory_once, resolve_factory))
         abort();
-    return receive(transport, ns, sec);
+    return original_receive(transport, ns, sec);
 }
-typedef int (*TakeFn)(pthread_mutex_t *, unsigned long, unsigned long);
+
 static int factory_take(pthread_mutex_t *mutex, unsigned long ns, unsigned long sec)
 {
-    TakeFn take = (TakeFn)dlsym(RTLD_NEXT,
-        "_ZN12CAKSemaphore18SemaphoreMutexTakeER15pthread_mutex_tmm");
-    if (!take)
+    if (pthread_once(&factory_once, resolve_factory))
         abort();
-    return take(mutex, ns, sec);
+    return original_take(mutex, ns, sec);
 }
 #else
 extern int factory_take(pthread_mutex_t *, unsigned long, unsigned long)
