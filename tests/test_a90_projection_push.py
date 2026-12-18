@@ -1,0 +1,65 @@
+import pathlib
+import subprocess
+import tempfile
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+class ProjectionPushTests(unittest.TestCase):
+    def test_push(self):
+        source = r"""
+#include <assert.h>
+#include "a90_projection_push.h"
+#include "a90_projection_push_receiver.h"
+#include "a90_projection_desktop.h"
+static int ends;
+A90IlmResult a90_ilm_begin(A90IlmSession *s,uint64_t g) {
+    s->generation=g; s->active=1; s->selection=0; return A90_ILM_FACTORY;
+}
+A90IlmResult a90_ilm_acknowledge(A90IlmSession *s,uint64_t g,
+                                uint64_t q,uint32_t p) {
+    assert(s->generation==g);
+    s->selection=q; s->profile=p;
+    return A90_ILM_FACTORY;
+}
+A90IlmResult a90_ilm_end(A90IlmSession *s,uint64_t g) {
+    assert(s->generation==g);
+    s->active=0; s->profile=0; s->wide=0;
+    if (++ends==1) return A90_ILM_ROLLBACK_PENDING;
+    return A90_ILM_FACTORY;
+}
+int main(void) {
+    int fd[2];
+    assert(socketpair(AF_UNIX,SOCK_SEQPACKET,0,fd)==0);
+    A90ProjectionDesktop d={.fd=-1};
+    A90ProjectionPush p={.fd=fd[1],.pid=getpid(),.uid=getuid()};
+    A90IlmResult r;
+    assert(a90_desktop_open(&d,fd[0],getpid(),getuid(),1)==A90_ILM_FACTORY);
+    for (uint32_t id=1;id<=2;id++) {
+        assert(a90_push_select(&p,id,2));
+        assert(a90_push_complete(&p,id,2,1));
+        assert(a90_push_receiver_step(&d,100,20,&r)==1);
+        assert(d.events.session.selection==id*2-1);
+        assert(d.events.session.profile==0);
+        assert(a90_push_receiver_step(&d,101,20,&r)==1);
+        assert(d.events.session.selection==id*2);
+        assert(d.events.session.profile==2);
+    }
+    assert(a90_push_select(&p,3,2));
+    assert(a90_push_receiver_step(&d,200,20,&r)==1);
+    assert(a90_push_receiver_step(&d,220,20,&r)==-1);
+    assert(r==A90_ILM_ROLLBACK_PENDING && ends==1);
+    assert(a90_desktop_close(&d)==A90_ILM_FACTORY);
+    a90_push_revoke(&p);
+    return 0;
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            src = pathlib.Path(tmp) / "test.c"
+            exe = pathlib.Path(tmp) / "test"
+            src.write_text(source)
+            subprocess.run(["gcc", "-D_GNU_SOURCE", "-std=c11", "-Wall",
+                            "-Wextra", "-Werror", "-I",
+                            str(ROOT / "tools/native"), str(src),
+                            "-o", str(exe)], check=True)
+            subprocess.run([str(exe)], check=True, timeout=10)
