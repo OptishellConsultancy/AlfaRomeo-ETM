@@ -27,4 +27,6 @@ void a90_aap_stop(void);
 /* Nonblocking, non-reentrant observer on the serialized producer thread. */
 int a90_bridge_set_completion_observer(int (*observer)(uint32_t, unsigned, int));
 
+int a90_bridge_set_observers(int (*submit)(uint32_t, unsigned),
+                             int (*complete)(uint32_t, unsigned, int));
 #endif
