@@ -131,9 +131,11 @@ static uint32_t submit_locked(unsigned profile)
 
 uint32_t a90_bridge_submit(unsigned profile)
 {
+    producer_lock();
     lock();
     uint32_t id = submit_locked(profile);
     unlock();
+    producer_unlock();
     return id;
 }
 
@@ -141,7 +143,7 @@ int a90_bridge_take(uint32_t id)
 {
     lock();
     int result = -2;
-    if (outstanding && id == request.id) {
+    if (outstanding && id == request.id && id != gate_request) {
         result = completion;
         if (result != A90_NOT_HANDLED)
             outstanding = 0;
@@ -177,12 +179,17 @@ void *a90_factory_queue_pop(void *queue)
     unlock();
     for (;;) {
         void *ticket = g_async_queue_pop(queue);
+        int shutdown = ticket && ((A90Ticket *)ticket)->type == 6;
+        if (shutdown) producer_lock();
         lock();
         int consumed = consume(queue, ticket, 1);
-        if (!consumed && queue == active_queue && ticket
-            && ((A90Ticket *)ticket)->type == 6)
-            close_admission();
+        int revoked = !consumed && queue == active_queue && shutdown && open;
+        if (revoked) close_admission();
         unlock();
+        if (shutdown) {
+            if (revoked && revocation_observer) revocation_observer();
+            producer_unlock();
+        }
         if (!consumed)
             return ticket;
     }
@@ -216,16 +223,16 @@ void a90_factory_queue_push(void *queue, void *ticket)
     if (shutdown)
         producer_lock();
     lock();
-    if (stream.pipeline && ticket && ((queue == active_queue)
-        || (!active_queue && queue && queue == factory_queue))
-        && ((A90Ticket *)ticket)->type == 6) {
+    int revoked = stream.pipeline && shutdown && ((queue == active_queue)
+        || (!active_queue && queue && queue == factory_queue));
+    if (revoked) {
         active_queue = queue;
         close_admission();
     }
     g_async_queue_push(queue, ticket);
     unlock();
     if (shutdown) {
-        if (revocation_observer) revocation_observer();
+        if (revoked && revocation_observer) revocation_observer();
         producer_unlock();
     }
 }
