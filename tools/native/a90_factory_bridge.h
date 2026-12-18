@@ -28,5 +28,6 @@ void a90_aap_stop(void);
 int a90_bridge_set_completion_observer(int (*observer)(uint32_t, unsigned, int));
 
 int a90_bridge_set_observers(int (*submit)(uint32_t, unsigned),
-                             int (*complete)(uint32_t, unsigned, int));
+                             int (*complete)(uint32_t, unsigned, int),
+                             void (*revoke)(void));
 #endif
