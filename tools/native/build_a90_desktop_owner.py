@@ -12,6 +12,7 @@ from .build_a90_factory_bridge import LIBC_HASH, symbols, verify
 ILM_HASH = "a0392903444e0546dbb6c726df2b07a0192afbe2aa4cb39b28c72ecdd494cad5"
 PTHREAD_HASH = "2a8e68e51d84f578ba1040410ce5b61836fd3eeeea8224964f608310c996c855"
 LOADER_HASH = "679136f35a8bb3202782e77b6a9b478d638b10cd250c591a48c32a4833bfbfa4"
+DL_HASH = "47e7fd34ee06a6a0f66d8425c08c90bcabb74ed0b104a70772e0b5e4d36fe"
 EVENT_HASH = "80cd27f7ab6537c357f323cc724310ad5d6b154c2784ecb8bca40c1c6546dc02"
 EVENT_IMPORTS = {"_ZN19C_HMI_BaseTransport12GetEHMessageEmm",
                  "_ZN12CAKSemaphore18SemaphoreMutexTakeER15pthread_mutex_tmm"}
@@ -26,6 +27,10 @@ ILM_IMPORTS = {"ilm_getPropertiesOfSurface", "ilm_getPropertiesOfLayer",
 def audit(output, ilm, libc, pthread=None, event=None, loader=None):
     available = {name for path in (ilm, libc) + ((pthread,) if pthread else ()) + ((event,) if event else ())
                  for name, (index, _) in symbols(path).items() if index != "SHN_UNDEF"}
+    if event:
+        dl = libc.parent / "libdl.so.2"
+        verify(dl, DL_HASH)
+        available.update(name for name, (index, _) in symbols(dl).items() if index != "SHN_UNDEF")
     if loader:
         verify(loader, LOADER_HASH)
         if symbols(loader).get("__tls_get_addr", ("SHN_UNDEF", None))[0] == "SHN_UNDEF":
@@ -38,7 +43,7 @@ def audit(output, ilm, libc, pthread=None, event=None, loader=None):
     required = EXPORTS | ({"a90_desktop_notification_wait"} if pthread else set())
     if event:
         required |= {"a90_desktop_receive", "a90_desktop_scoped_take"}
-        if not EVENT_IMPORTS <= imports:
+        if not (EVENT_IMPORTS - {"_ZN12CAKSemaphore18SemaphoreMutexTakeER15pthread_mutex_tmm"}) <= imports or "_ZN12CAKSemaphore18SemaphoreMutexTakeER15pthread_mutex_tmm" not in exports or "dlsym" not in imports:
             raise ValueError("missing original event-handler imports")
     if not required <= exports or not ILM_IMPORTS <= imports or imports - available:
         raise ValueError(f"unexpected desktop symbols: {sorted(imports - available)}")
@@ -48,7 +53,7 @@ def audit(output, ilm, libc, pthread=None, event=None, loader=None):
         with ilm.open("rb") as original:
             soname = next(ELFFile(original).get_section_by_name(".dynamic").iter_tags("DT_SONAME")).soname
         if (elf["e_machine"] != "EM_ARM" or elf.elfclass != 32 or
-                not elf["e_flags"] & 0x400 or needed != ({soname, "libc.so.6"} | ({"libpthread.so.0"} if pthread else set()) | ({"libhmi_event_handler.so.25"} if event else set()))):
+                not elf["e_flags"] & 0x400 or needed != ({soname, "libc.so.6"} | ({"libpthread.so.0"} if pthread else set()) | ({"libhmi_event_handler.so.25", "libdl.so.2"} if event else set()))):
             raise ValueError("unexpected desktop ARM ABI or dependencies")
 
 
@@ -67,6 +72,7 @@ def main():
         if not a.pthread:
             p.error("--event requires --pthread")
         verify(a.event, EVENT_HASH)
+        verify(a.libc.parent / "libdl.so.2", DL_HASH)
     if a.pthread:
         verify(a.pthread, PTHREAD_HASH)
     verify(a.ilm, ILM_HASH)
@@ -83,7 +89,7 @@ def main():
                          "a90_ilm_geometry.c") + (("a90_desktop_receive_wait.c",) if a.pthread else ()) + (("a90_desktop_receive_adapter.c",) if a.event else ()):
                 obj = str(Path(tmp) / (name + ".o"))
                 subprocess.run(driver + ["-std=c11", "-O2", "-Wall", "-Wextra",
-                               "-Werror", "-fPIC", "-c", str(source / name), "-o", obj],
+                               "-Werror", "-fPIC"] + (["-DA90_INTERPOSE"] if a.event else []) + ["-c", str(source / name), "-o", obj],
                                check=True)
                 objects.append(obj)
             event_link = Path(tmp) / "libhmi_event_handler.so"
@@ -92,7 +98,7 @@ def main():
             subprocess.run(driver + ["-shared", "-nostdlib", "-Wl,--allow-shlib-undefined",
                            "-Wl,-soname,liba90_desktop_owner.so", "-o", str(a.output),
                            *objects, str(a.ilm.resolve()), str(a.libc.resolve())] +
-                           ([str(a.pthread.resolve())] if a.pthread else []) + ([str(event_link)] if a.event else []), check=True)
+                           ([str(a.pthread.resolve())] if a.pthread else []) + ([str(event_link), str((a.libc.parent / "libdl.so.2").resolve())] if a.event else []), check=True)
         audit(a.output, a.ilm, a.libc, a.pthread, a.event, loader)
     except BaseException:
         a.output.unlink(missing_ok=True)
