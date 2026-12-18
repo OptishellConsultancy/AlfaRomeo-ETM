@@ -40,6 +40,7 @@ static unsigned gate_profile;
 static uint64_t gate_started;
 static int (*completion_observer)(uint32_t, unsigned, int);
 static int (*submission_observer)(uint32_t, unsigned);
+static void (*revocation_observer)(void);
 
 /* The worker and producer use the same publication-time deadline. */
 #define ACK_NS UINT64_C(500000000)
@@ -221,8 +222,10 @@ void a90_factory_queue_push(void *queue, void *ticket)
     }
     g_async_queue_push(queue, ticket);
     unlock();
-    if (shutdown)
+    if (shutdown) {
+        if (revocation_observer) revocation_observer();
         producer_unlock();
+    }
 }
 
 void a90_factory_object_unref(void *object)
@@ -262,15 +265,17 @@ int a90_bridge_set_completion_observer(int (*observer)(uint32_t, unsigned, int))
 /* Install both observers atomically before starting a projection session.
  * Callbacks are nonblocking and non-reentrant, under the producer barrier. */
 int a90_bridge_set_observers(int (*submit)(uint32_t, unsigned),
-                             int (*complete)(uint32_t, unsigned, int))
+                             int (*complete)(uint32_t, unsigned, int),
+                             void (*revoke)(void))
 {
-    if (!!submit != !!complete) return 0;
+    if (!!submit != !!complete || !!submit != !!revoke) return 0;
     producer_lock();
     lock();
     int ok = !gate_request && !gate_profile && !outstanding && !enqueued;
     if (ok) {
         submission_observer = submit;
         completion_observer = complete;
+        revocation_observer = revoke;
     }
     unlock();
     producer_unlock();
@@ -369,6 +374,7 @@ int a90_aap_control(unsigned op)
         lock();
         reset_gate();
         unlock();
+        if (revocation_observer) revocation_observer();
         ok = op == 4;
     }
     producer_unlock();
@@ -391,6 +397,7 @@ void a90_aap_stop(void)
     lock();
     reset_gate();
     unlock();
+    if (revocation_observer) revocation_observer();
     h264StreamingStop();
     producer_unlock();
 }
