@@ -88,7 +88,12 @@ hash-verified reference. All checks pass today:
     compressed where applicable, not the decompressed target image. Confirmed
     on **82/82** A90 segments. (The earlier negative result came from testing
     only the non-reflected CRC-16 variants.) Recomputable without secrets; see
-    `tools/extraction/ffc_container.py` (`crc16_arc`, `verify`).
+    `tools/extraction/ffc_container.py` (`crc16_arc`, `verify`). The same
+    algorithm holds for the **M90** reference container (`U2_19425A.002_010_041`,
+    MODELVERSION 1.0.0): 88/88 segment CRC-16/ARC and 22/22 block SHA-256 match,
+    container digest matches, and it carries the same 256-byte RSA-2048 XML-DSig
+    with no embedded KeyInfo — so the format and its integrity/authentication
+    design generalize across A90 and M90.
 
 ## B. Deductions (sound inferences from the facts)
 
