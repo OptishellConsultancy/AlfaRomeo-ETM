@@ -81,6 +81,14 @@ hash-verified reference. All checks pass today:
     `INVALID_FLSH_PRECOND_DLG` and fires the `InvalidFlashingPrecondition`
     signal — flashing does not proceed). *Repro:* extract the root UBI's
     `ev_fs`, then `arm-linux-gnueabihf-objdump -d` the function at `0x2fcc0`.
+11. **Segment `<CHECKSUM>` algorithm identified: CRC-16/ARC.** The 16-bit
+    `<CHECKSUM>` on each `<BINARY-SEGMENT>` is **CRC-16/ARC** (poly 0x8005, init
+    0x0000, reflected in/out, xorout 0x0000) computed over the segment's
+    **source (stored) bytes** — the bytes as they sit in the `.bin`, gzip-
+    compressed where applicable, not the decompressed target image. Confirmed
+    on **82/82** A90 segments. (The earlier negative result came from testing
+    only the non-reflected CRC-16 variants.) Recomputable without secrets; see
+    `tools/extraction/ffc_container.py` (`crc16_arc`, `verify`).
 
 ## B. Deductions (sound inferences from the facts)
 
@@ -89,10 +97,11 @@ hash-verified reference. All checks pass today:
   eMMC map (fact A2). The reference material contains no separate lightweight or
   weaker-auth "patch" format.
 - **A content change is reconstructable without OEM secrets *up to* the RSA
-  seal.** Given facts A3–A6, a modified container with correct per-block
-  SHA-256, correct ContainerDigest, and a correctly recomputed
-  `<ds:DigestValue>` can be produced offline. The one element that cannot be
-  regenerated without the OEM private key is the `<ds:SignatureValue>` (fact A7,
+  seal.** Given facts A3–A6 and A11, a modified container with correct per-block
+  SHA-256, correct ContainerDigest, correct per-segment CRC-16/ARC, and a
+  correctly recomputed `<ds:DigestValue>` can be produced offline. The one
+  element that cannot be regenerated without the OEM private key is the
+  `<ds:SignatureValue>` (fact A7,
   RSA-2048; fact A8, key not in container).
 - **The signature is a designed authenticity control, not incidental metadata.**
   A 256-byte RSA-SHA256 enveloped signature with an out-of-band key, sitting over
@@ -113,22 +122,19 @@ hash-verified reference. All checks pass today:
 - **No public signing tool.** No end-user or public signing tool for
   `MM-SIGNED-FFC` was found, and none ships with the firmware. (Absence of
   evidence; searching continues.)
-- **Segment `<CHECKSUM>` is a content checksum the updater may check.** Its
-  algorithm is unknown (open question D1); whether the updater validates it at
-  all is unknown.
+- **Whether the updater validates the segment `<CHECKSUM>` at flash time.** The
+  algorithm is now known (fact A11, CRC-16/ARC), so a modified segment's
+  checksum is recomputable; whether `FlashingHmi`/the flash loader actually
+  checks it during flashing (vs. only the block SHA-256 and the signature) is
+  not established. Either way it is recomputable without secrets.
 
 ## D. Open questions (unresolved — honestly outstanding)
 
-1. **Segment 16-bit `<CHECKSUM>` semantics — UNRESOLVED.** None of four common
-   algorithms (CRC16-XMODEM, CRC16-CCITT-FALSE, CRC32-low16, byte-sum mod 65536)
-   match **any** of the 82 segment checksum fields
-   (`checksum_candidate_matches: {}`). The field's meaning (algorithm, width,
-   covered range, source-vs-target, or vendor-tool provenance) is not yet
-   established. This does not block understanding the image (block SHA-256 and
-   container digest fully cover integrity), but it is unresolved.
-
-*(The former D2 — updater signature enforcement — is now resolved; see fact A10
-and deduction B4.)*
+*(Both former open questions are now resolved. D1 — segment checksum — see fact
+A11. D2 — updater signature enforcement — see fact A10 and deduction B4. No
+integrity-relevant open question remains for the A90 container; the only
+outstanding item for an installable release is OEM signing access, pursued
+through legitimate channels only.)*
 
 ## E. Bottom line — the honest blocker
 
@@ -173,16 +179,18 @@ classified as an installable release.
 
 ## G. Next legitimate steps (do not require bypassing anything)
 
-- Continue the segment-`<CHECKSUM>` investigation (D1) with a wider algorithm
-  set and sub-range/target-data hypotheses.
 - Keep the offline container-generation pipeline test-key-signed and clearly
   bench-only.
 - Characterize the AandS service side (which processor/component holds the
   verification key) for completeness — informational only; it does not open a
   legitimate path.
+- Pursue OEM/dealer engineering signing access through supported channels.
 
 ## Reproduction
 
+- Full non-crypto integrity (segment CRC-16/ARC + block SHA-256 + container
+  digest, A90 and M90): `python -I tools/extraction/ffc_container.py verify
+  ETM_FFC.xml <bin>`.
 - Structure + digest layer: `python -I tools/extraction/validate_ffc.py
   ETM_FFC.xml GIORGIO_L1_19163A.090_000_061.bin`.
 - Payload/integrity diagnostics: `python -I
