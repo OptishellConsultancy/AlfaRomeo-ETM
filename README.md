@@ -1,75 +1,111 @@
-# Alfa Romeo ETM
+# Alfa Romeo ETM — native fullscreen Android Auto
 
-Objective: native full-screen Android Auto on the original 8.8-inch 1280×480 display of a 2018 Giulia, without a Carlinkit adapter.
+Make Android Auto fill the **8.8″ 1280×480** display of a privately owned 2018
+Giulia (A90 ETM, rotary controller, no touchscreen) **without** a Carlinkit-style
+adapter, by loading a small display companion (`liba90_fullscreen.so.1`) into the
+unit's own HMI. 800×480 compatibility, CarPlay, rotary controls, camera and
+notifications must all be preserved.
 
-Target firmware: 090.000.061. Preserve 800×480 display compatibility, CarPlay, rotary controls, camera and notification behaviour.
+This is reverse-engineering and offline modification of one's own device. See
+[AGENTS.md](AGENTS.md) for the engineering rules.
 
-Status: offline investigation. No vehicle deployment or runtime qualification completed.
+---
 
-See AGENTS.md for engineering rules and docs/ for research evidence.
+## Status (2026-12-20)
 
-## Offline tests
+| Piece | State |
+|---|---|
+| Display companion `liba90_fullscreen.so.1` | built; **ARM-emulation-verified** (load, interposition wiring, 1280×480 geometry path). Full visual render is **bench-only**. |
+| FFC repack pipeline | **built and verified** — a modified container rebuilds with every recomputable integrity layer correct (82/82 segment CRCs, 21/21 block SHA-256, container digest). |
+| **Install blocker** | **two OEM signatures** gate the USB-FFC path: container **RSA-2048** (confirmed enforced) + per-SWE **RSA-1024** partition-trailer. **No owner/dealer/shop route to either key** exists. |
+| Vehicle deployment | **not done.** No flashing has been performed. |
 
-From the repository root, with Python 3:
+**Bottom line:** everything that can be done offline *without a secret* is done and
+verified. The remaining step is OEM signing, which is not obtainable — so the
+USB-FFC path is blocked. The only signature-free route is a direct eMMC edit
+(physical, with recovery), documented but not performed. Details:
+[Deployment integrity analysis](docs/A90_Deployment_Integrity_Analysis.md),
+[FFC repack pipeline](docs/A90_FFC_Repack_Pipeline.md).
 
-```powershell
-python -m unittest discover -s tests -v
+---
+
+## Build a custom FFC (offline)
+
+Produces an **unauthenticated candidate** (optionally test-key-signed). It will
+**not** flash on the vehicle — a test key self-verifies but the ETM trusts only
+the OEM key. This is for pipeline validation and specialist hand-off.
+
+**Windows (GUI):** double-click **`build.bat`** — pick the stock firmware, its
+manifest, and the companion; click *Build* or *Build + Sign*. (Runs through WSL.)
+
+**WSL / command line:**
+```bash
+make -C tools/packaging build  STOCK_BIN=…/stock.bin MANIFEST=…/ETM_FFC.xml COMPANION=…/liba90_fullscreen.so.1
+make -C tools/packaging sign                 # test key (or KEY=…/key.pem)
+make -C tools/packaging all                  # build + sign
 ```
 
-The binary patch engine requires exact input/output SHA-256 and original bytes, rejects overlapping or unequal-length edits, supports reversal, and creates a new output file only. Synthetic tests do not qualify the actual ETM patch. Do not install modified firmware before target-specific offline qualification and supported recovery are established.
+Requirements (WSL/Linux): `python3` + `lxml`, `e2fsprogs` (debugfs/e2fsck),
+`gzip`, `openssl`. Stock firmware, build outputs and keys stay **out of Git**.
 
-## Production patch direction
+---
 
-The two fixed-wide manifests under patches/090.000.061 are historical experiments, not installation candidates. Supersede them with a coordinated adaptive patch against the original binary. Reuse existing VideoSink configuration, display detection and IVI geometry mechanisms. Preserve 800×480 behaviour. Original ARM inspection confirms resolution member initialization at 0x161240/0x161254, configuration registration at 0x160d58, and independent decoder constants at 0x14cf94/0x14cfac. bcm_aap has no direct ioctl import; cross-process display detection integration must be established before binary changes. No adaptive patch is yet qualified.
+## Repository map
 
-## Coordinated full-screen implementation plan
+```
+build.bat              Windows launcher for the build GUI
+AGENTS.md              engineering charter (rules — read first)
+README.md              this file
+docs/                  research evidence & write-ups  (see docs/README.md for the index)
+tools/
+  extraction/          FFC container library + repack + signer
+                       (ffc_container.py, ffc_repack.py, ffc_sign.py)
+  packaging/           build front-end: build_custom_ffc.sh, Makefile, ffc_build_gui.py
+  native/              the display companion and its C sources
+  patching/            binary-patch generators (adaptive AAP experiments)
+  qualification/       offline checkers (loader, session, runtime audit)
+  verification/        arm_emu/ — QEMU-ARM harness for the companion
+tests/                 pytest suite (patch mechanics, companion behaviour, geometry)
+patches/               historical fixed-wide manifests + the ILM diff
+```
 
-Baseline: original 090.000.061, not either historical fixed-wide manifest. The existing ILM candidate is [ilmG25-fullscreen.diff](patches/090.000.061/ilmG25-fullscreen.diff).
+---
 
-1. Recover and hash-check the original executable, streaming library, ILM configuration and HMI projection files. Establish the authoritative native screen-size source accessible to bcm_aap before changing instructions. Reuse factory display detection semantics; on unsupported or failed detection retain the factory profile.
-2. Extend the existing VideoSink selection: 800x480 retains enum 1, 30 fps, zero margins and factory decoder dimensions. Candidate 1280x480 display uses enum 2 (1280x720), 30 fps, horizontal margin zero and total vertical margin 240. Preserve other configuration arguments. Confirm phone negotiation and selection semantics; do not assume a requested profile is accepted.
-3. Drive H264 initialization from the selected/accepted coded profile, not a separate fixed size. Establish callback and initialization ordering and retain session lifecycle. Keep coded dimensions and visible dimensions distinct.
-4. Use existing screen-sized ILM layer and destination commands. Qualify one crop owner: source (0,120,1280,480) only if the presented buffer is 1280x720 and the negotiated margins are symmetric. Otherwise qualify the existing video pipeline's output geometry and do not crop twice. Validate sink overlay rectangle and layer dimensions.
-5. Suppress only androidautoRightPlaceholder during confirmed wide full-screen AA projection. Preserve original HMI visibility, popup, camera, notification and input/focus ownership; retain all small-panel and CarPlay paths. If the existing placeholder state needs a native indication, propagate the selected/accepted projection mode rather than relying solely on cached DOM width.
-6. Generate reversible, hash-guarded edits against the originals once branch and register lifetimes, profile selection and crop ownership are established. Verify modified instructions by disassembly and original restoration by SHA256.
+## Key documents
 
-Acceptance: both physical screen modes, actual phone configuration and H264 SPS, pixel-exact usable rectangle (no sidebar, stretching, lost active content or duplicate crop), correct startup/reconnect/exit and focus, rotary/back controls, audio, CarPlay, camera priority and notifications. Distinguish host model, ARM execution and target runtime evidence. Installation and recovery gates remain unchanged.
+Start here, then use [`docs/README.md`](docs/README.md) for the full index.
 
-Fresh host test result (2026-12-16): existing binary patch engine unit tests 7/7 passed against main at 8d6902ba1a7c57190038c0e7224f86c6dfc75ae2. These tests cover patch mechanics, not Android Auto behavior. At that commit the adaptive executable, crop and HMI edits were unimplemented.
+- **Deployment & signing:** [Deployment integrity analysis](docs/A90_Deployment_Integrity_Analysis.md) ·
+  [FFC repack pipeline](docs/A90_FFC_Repack_Pipeline.md) ·
+  [Physical deployment runbook](docs/A90_Physical_Deployment_Runbook.md) ·
+  [Shop hand-off one-pager](docs/A90_Shop_Handoff_OnePage.md)
+- **The companion:** [ARM-emulation verification](docs/A90_ARM_Emulation_Verification.md) ·
+  [Desktop companion guard](docs/A90_Desktop_Companion_Guard.md) ·
+  [Fullscreen plan](docs/A90_Fullscreen_Plan.md)
+- **Android Auto geometry / plan:** [Roadmap](docs/ROADMAP.md) ·
+  [Adaptive AAP](docs/Adaptive_AAP_090.000.061.md) ·
+  [Pixel-exact geometry](docs/A90_Pixel_Exact_Geometry.md)
 
-## Adaptive Android Auto candidate (offline)
+---
 
-The version-specific [builder](tools/patching/build_adaptive_aap.py) now generates an adaptive bcm_aap executable from the exact original. It selects the existing 720p profile only for the 1280x480 framebuffer and reuses the selected resolution member for decoder dimensions. 15/15 host tests passed including actual binary checks, ARM disassembly and exact original rollback. See [implementation evidence](docs/Adaptive_AAP_090.000.061.md). Crop, HMI sidebar, target loader/runtime, phone negotiation and supported package/recovery qualification remain outstanding. No flashable firmware is produced.
+## Tests
 
-## B66 donor-backed qualification
+```bash
+python -m unittest discover -s tests -v     # or: pytest -q
+```
 
-The Gen3 B66 comparison establishes dual-profile negotiation, accepted-profile stream
-reconfiguration and a dynamic video-size event. The existing A90 generators remain
-historical offline candidates, not a complete implementation of this mechanism.
-See [donor evidence and observation contract](docs/B66_Backport.md).
-Run the offline checker with
-`python -m tools.qualification.check_aap_session observations.json`.
-It checks independently observed negotiation, stream geometry, crop ownership and HMI
-mode transitions; it does not capture observations or qualify vehicle runtime.
+These cover patch mechanics, companion behaviour and geometry — **not** vehicle
+runtime. Synthetic/host/ARM-emulation results do not qualify the real ETM patch;
+the verification ladder (static → host → ARM-emulation → bench → vehicle) is kept
+explicit in the docs.
 
-The [A90 accepted-profile probe](docs/A90_Accepted_Profile_Probe.md)
-resolves the configuration index in the native factory vector and logs
-the classified profile without changing advertisement or decoder behavior.
-It is a separate offline candidate; native reconfiguration remains pending.
+---
 
-The [native A90 stream reconfiguration component](docs/A90_Stream_Reconfiguration.md)
-implements the stopped-pipeline capsfilter update with an immutable worker
-ticket. Host GStreamer tests and ARM linking against original target
-libraries are complete. Factory queue integration, completion ordering,
-dual advertisement and HMI propagation remain pending.
+## Rules & safety
 
-The [factory worker bridge](docs/A90_Factory_Worker_Bridge.md) adds a
-hash-guarded offline streaming ELF candidate and audited ARM companion.
-It uses the existing factory queue. The [accepted-profile acknowledgement gate](docs/A90_AAP_Producer_Gate.md)
-connects the bcm_aap producer to the worker and gates playback and frame data.
-Offline regression is 89/89, including actual ARM protocol-to-companion
-integration with synthetic external runtime shims. Same-profile restart
-is acknowledged without reconfiguration; actual changes require NULL state.
-Target runtime is not qualified and dual-profile advertisement remains disabled.
-The [runtime closure audit](docs/A90_Runtime_Closure.md) verifies recovered
-dependency candidates and prepares an isolated target-loader listing test.
+Read [AGENTS.md](AGENTS.md). In short: analyse integrity mechanisms freely, but do
+not forge or defeat a third-party signature, use a key obtained without
+authorization, or rely on a verification flaw to run unsigned code on the vehicle;
+offline pipelines use self-generated **test** keys only. Do not flash the vehicle
+without explicit authorization and a validated recovery procedure. Keep proprietary
+firmware and extracted binaries out of Git.

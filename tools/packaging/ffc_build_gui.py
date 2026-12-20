@@ -41,6 +41,7 @@ class App:
                      ("stock", "manifest", "companion", "outdir", "key")}
         self.vars["outdir"].set(str(Path.cwd() / "out"))
         self.q: queue.Queue[str] = queue.Queue()
+        self._guess_defaults()
 
         frm = ttk.Frame(root, padding=10)
         frm.grid(sticky="nsew")
@@ -79,6 +80,21 @@ class App:
         sb.grid(row=7, column=3, sticky="ns"); self.log["yscrollcommand"] = sb.set
 
         root.after(100, self._drain)
+
+    def _guess_defaults(self):
+        """Pre-fill inputs from common locations when the files exist."""
+        repo = HERE.parent.parent
+        candidates = {
+            "stock": ["/mnt/d/Firmware/ETM/GIORGIO_L1_19163A.090_000_061.bin"],
+            "manifest": ["/mnt/d/Firmware/ETM/ETM_FFC.xml"],
+            "companion": [str(repo / "build/arm/liba90_fullscreen.so.1"),
+                          str(Path.home() / "emu_test/liba90_fullscreen.so.1")],
+        }
+        for key, paths in candidates.items():
+            for p in paths:
+                if Path(p).is_file():
+                    self.vars[key].set(p)
+                    break
 
     def _pick(self, key: str, isdir: bool):
         path = (filedialog.askdirectory() if isdir
