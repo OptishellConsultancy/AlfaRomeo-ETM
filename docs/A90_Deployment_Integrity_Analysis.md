@@ -122,6 +122,126 @@ fullscreen companion.** D1 narrowed, but did not open, the question.
 Artifacts (kept outside Git, with the firmware): `btld_00001aba.img` under
 the firmware extraction directory.
 
+## D2 findings — runtime *userspace* integrity (`fisd` / LUPIN FileIntegrityScanner)
+
+Characterizing `btld_00001aba` (D1) addresses only the **boot chain**. A
+separate, independent runtime control was found in the root filesystem itself:
+a Magneti Marelli file-integrity daemon. This is static evidence from the
+hash-verified Poky root extraction (`etm-root-extract/1115420030/ev_fs`,
+`ID="poky"` krogoth 2.1.1, ARM EABI5), not a running-target observation.
+
+| Fact | Evidence |
+|---|---|
+| A daemon scans files against an integrity DB at runtime | `fisd.service`: `BusName=com.magnetimarelli.LUPIN.FileIntegrityScanner`, `ExecStart=/usr/sbin/fisd -s 600 -p 10`, `User=root` |
+| It is **enabled** (not dormant) | `fisd.timer` present in `multi-user.target.wants/` |
+| The database is **cryptographically signed** | `fisd` links `libcrypto/libssl 1.0.0`; strings `<SignedInfo>`/`<Signature>`/`getSignedInfoDigest`/`checkDigest`/`EVP_PKEY_get1_RSA` — XML-DSig RSA over the DB |
+| DB location and size | `/etc/fis/db/00003A.xml`, 837,682 B |
+| DB scope | **1,896 records** (1,887 `filetype` + 9 `dirtype`); per-file `<Hash>` is **16 bytes → MD5** |
+| What is covered | root (`ev_fs`) partition: `/usr/lib` (590 `.so`, **incl. `libilmControl.so.1.9.1`**), `/usr/bin` (242), `/lib/modules` (700), `/etc/systemd` (**124 unit files**), `/lib/systemd` (53), `/lib/security`, `/usr/sbin`, … |
+| What is **not** covered | `/mnt/hmi` (the companion's partition, `mmcblk2p3`) — **0 records**; no `/etc/ld.so.preload` entry; no `/opt` entries in this DB |
+| Mismatch handler | every record's `<FisAction>` = `/usr/sbin/default_action` |
+| What the handler does | ARM ELF, source `DefaultDTCAction/defaultAction.c`; calls `Dem_SetEventStatus_Env_rpc` on `org.autosar.diagnostics.ddbser.demfw` — raises an **AUTOSAR Dem diagnostic event (a DTC)**. No reboot/wipe/partition-restore path in the binary. |
+
+`kisurecovery` (also present, and referenced from `var.mount`/`home.mount`
+`OnFailure=`) is **not** a tamper response — its strings (`SWUpdate Recovery`,
+`Session recovery`, `I-Step recovery`) show it recovers *interrupted
+SWUpdate sessions*, i.e. flash robustness, not integrity enforcement.
+
+**What D2 settles.** Runtime userspace integrity on the ETM is **soft**: a
+covered file whose MD5 no longer matches the signed DB raises a *diagnostic
+event*, not a boot block, kill, or restore. The scanner is real and signed
+(you cannot add your own file to the DB and re-sign it without the OEM key —
+the same RSA wall as the FFC), but its *reaction* does not stop execution.
+
+**What D2 does not settle.** (i) The boot-chain question from D1 (does
+`btld_00001aba`/HAB re-verify partitions at boot) is independent and still
+open. (ii) The `/etc/fis/db` symlinks `db11 → /opt/fis/db` and
+`kisu → /opt/fisdb` point at partitions **not in this extraction**; a second
+DB covering other paths cannot be excluded. (iii) What consumes the Dem DTC
+(telematics report, warning lamp, dealer-readable code) is unknown.
+
+**Deployment consequence (refines, does not overturn, the bottom line).**
+- A companion placed on **`/mnt/hmi`** and loaded without editing any
+  FIS-covered root file is **not detected** by the primary DB.
+- Editing a **root-partition** systemd unit (e.g. an `aap.service`
+  `LD_PRELOAD=` line) *is* covered (124 `/etc/systemd` entries) → it would
+  raise a diagnostic DTC on the next scan, though not block execution.
+- The hard gate therefore remains purely at **install time** (FFC RSA
+  signature, and possibly HAB/bootloader). Runtime integrity is soft and
+  partition-scoped. Writing the eMMC still requires a legitimate write path
+  (root on the ETM, or physical eMMC access on the owner's own unit); D2
+  does not provide one and none is developed here.
+
+## D3 findings — boot-chain re-verification (2026-12-20)
+
+This resolves the question D1 left open and D2 flagged as independent: **does
+the boot chain re-verify the rootfs/HMI/data partitions at startup, or is
+cryptographic verification only enforced at FLASH time?** Static evidence from
+the verified firmware (`GIORGIO_L1_19163A.090_000_061.bin`, SHA `7ef17228…`).
+The FFC container holds **21 blocks**; the boot chain was isolated and the
+kernel images parsed at the device-tree level.
+
+**Verdict: FLASH-TIME-ONLY for the application partitions.** No boot-time
+signature or hash check gates the rootfs, HMI (`mmcblk2p3`) or data partitions.
+The only cryptographic seal on their *content* is the FFC RSA-2048 signature at
+install time (fact A10 / FlashingHmi). The boot chain authenticates the
+*bootloader* (HAB), not the partitions a runtime companion would touch.
+
+| Fact | Evidence |
+|---|---|
+| The production kernel ships as a **U-Boot FIT** image | block `swfl_0000246d` (3,236,759 B, SHA `a4acde6d…`, target `0x3000000`): FDT magic `d00dfeed` at offset 0; `/images/kernel@1` = `Linux-4.1.15 i.MX6`, 2,953,000 B |
+| That FIT is **unsigned and unhashed** | FDT strings block is 97 B; the *only* property names are `description, #address-cells, data, type, arch, os, compression, load, entry, default, kernel, fdt, timestamp`. **No `signature`, `hash`, `algo`, `value`, `key-name-hint`, `hashed-nodes`, `required` or `sign-images` anywhere.** |
+| `/configurations` carry no verification | `conf@1…@5` (per panel: i.MX6QP/DP/DL × 1280×480 / 800×480) contain only `description`, `kernel`, `fdt` — **no `signature@1` subnode**. `/images/*` contain no `hash@1` subnode. |
+| The second (factory/EOL) kernel is likewise unsigned | block `swfl_0000246b` (18,511,259 B, SHA `8b24fc40…`, target `0x3800000`): same minimal FIT schema, verified-boot property names **NONE**; description `EOL image using Linux kernel fdt-based` |
+| Kernel cmdline carries **no verity / no root-hash** | FIT/DTB `/chosen` bootargs seen: `noinitrd console=ttymxc0,115200` (prod) / `console=ttymxc3,115200` (EOL). No `dm-verity`, `dm=`, `verity`, `ima_appraise`, or root-hash parameter. |
+| Rootfs mounts plainly (corroborates) | D2: `/etc/fstab` `/dev/root / auto defaults`; no `veritysetup`/`cryptsetup`/`veritytab`, no IMA/EVM policy. |
+
+**The logical lock.** U-Boot verified boot (`CONFIG_FIT_SIGNATURE`) can only
+authenticate a FIT that *contains* signature nodes, and only *rejects* an
+unsigned image when signatures are mandatory. The factory ships this
+unsigned, unhashed FIT **and the unit boots it** — so FIT authentication is
+not mandatory in this U-Boot, and the kernel→rootfs handoff is not gated by a
+signature the kernel would then enforce (there is no verity root-hash to
+enforce, and no IMA policy to appraise).
+
+**What D3 settles.** A directly-written eMMC (rootfs `ev_fs`, HMI `/mnt/hmi`,
+or data) **would boot** a modified partition — nothing in the boot chain
+re-checks partition content cryptographically. The companion's target,
+`/mnt/hmi`, is gated by *neither* a boot-time check (D3) *nor* the runtime FIS
+DB (D2). The entire cryptographic wall is at install time (FFC RSA).
+
+**What D3 does NOT settle (honest limits).**
+- U-Boot proper (blocks `swfl_0000245b…00002250`, targets `0x4000–0x340000`)
+  is stored in an **unrecognised/compressed container** (`compression=UNKNOWN`,
+  no ASCII strings) and was **not** disassembled. The non-enforcement
+  conclusion is a *logical* inference from the unsigned factory FIT, not a
+  reading of U-Boot's verify path. Decompressing/analysing U-Boot would
+  upgrade this from inference to direct evidence.
+- The i.MX **HAB** state (SRK fuses) lives in SoC efuses, not in this image,
+  and can only be read from the physical unit. HAB authenticates the
+  bootloader, not the app partitions, so it does not change the verdict — but
+  it is not *confirmed* from these files.
+- This is **static** firmware evidence, not a running-target observation.
+- D2's open item (a possible second FIS DB on `/opt/fis/db` / `/opt/fisdb`,
+  partitions not extracted) is unchanged.
+
+**Combined bottom line (D1+D2+D3).** The ETM's integrity model is: **hard
+cryptographic gate at FLASH time** (FFC RSA, enforced — A10), **soft
+diagnostic-only monitoring at runtime** (fisd, root partition, DTC — D2), and
+**no boot-time partition re-verification** (D3). Consequently the firmware
+companion is blocked only by the *install* path. A legitimate way to write the
+owner's own eMMC (physical access, or ISP/in-system pads — unverified whether
+this board exposes them) would place and run the companion without defeating
+any signature. Forging the FFC/HAB signature, patching the bootloader to skip
+a check, or exploiting a verification flaw remain out of scope (AGENTS.md) and
+are **not** required by this finding.
+
+Artifacts (kept outside Git, under the firmware extraction dir / WSL
+`~/d3-bootchain/`): extracted FIT blocks `10_swfl_0000246d.bin`
+(`a4acde6d…`), `11_swfl_0000246b.bin` (`8b24fc40…`), and the boot-chain
+blocks `01_btld_00001aba.bin` (`349eb65a…`, matches A-fact) and
+`02–09_swfl_*`.
+
 ## Out of scope
 
 Obtaining root by exploit, remounting/writing the signed eMMC to run
