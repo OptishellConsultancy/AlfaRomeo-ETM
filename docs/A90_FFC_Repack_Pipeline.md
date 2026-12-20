@@ -122,9 +122,42 @@ route (D3) — which bypasses `FlashingHmi`/AandS and both signatures — remain
 only signature-free option, subject to its own physical-access and recovery
 constraints ([A90_Physical_Deployment_Runbook.md](A90_Physical_Deployment_Runbook.md)).
 
+## Build front-end (one command)
+
+The whole flow is wrapped so it runs from stock firmware + companion in one step
+(`tools/packaging/`):
+
+```
+# shell
+STOCK_BIN=…/stock.bin MANIFEST=…/ETM_FFC.xml COMPANION=…/liba90_fullscreen.so.1 \
+  bash tools/packaging/build_custom_ffc.sh            # -> out/CUSTOM.bin + CUSTOM_FFC.xml, verified
+
+# make
+make -C tools/packaging build  STOCK_BIN=… MANIFEST=… COMPANION=…
+make -C tools/packaging sign                          # test key (or KEY=…/key.pem)
+make -C tools/packaging all                           # build + sign
+
+# GUI (WSL/Linux with a display)
+make -C tools/packaging gui                           # tkinter: pick files, Build / Build+Sign
+```
+
+`ffc_sign.py` fills the container-signature slot with a key file you supply.
+**Where the key goes:** `--key PATH` (or `--gen-test-key PATH`). Realistically the
+only key an owner can supply is a self-generated **test** key, which self-verifies
+here but is rejected on-device — the ETM trusts only the OEM public key, and there
+is **no owner/dealer/shop route to the OEM signing key** (confirmed: FCA SGW /
+AutoAuth grants authenticated *diagnostic access*, not signing; dealer flashing
+uses already-OEM-signed images from wiTECH; no key material is in the rootfs).
+The per-SWE RSA-1024 slot (D4) is not written by this tool.
+
+Verified end-to-end 2026-12-20 (fresh run from stock): layers 1-5 pass
+(82/82 CRC, 21/21 block SHA, digest match); test-key container signature
+`self_verify: true`, 256 bytes.
+
 ## Reproduce
 
-Scripts are session-scratch; the durable pieces are `tools/extraction/ffc_repack.py`
-and `ffc_container.py`. Keep the stock firmware and all outputs outside Git.
-Nothing here forges, defeats, or bypasses a signature — the pipeline stops at the
-signature and uses only self-generated test keys for validation (AGENTS.md).
+The durable pieces are `tools/extraction/{ffc_container,ffc_repack,ffc_sign}.py`
+and `tools/packaging/{build_custom_ffc.sh,Makefile,ffc_build_gui.py}`. Keep the
+stock firmware and all build outputs (CUSTOM.bin, keys) outside Git. Nothing here
+forges, defeats, or bypasses a signature — the pipeline stops at the signature and
+uses only self-generated test keys for validation (AGENTS.md).

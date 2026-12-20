@@ -13,3 +13,10 @@
 /extracted-root/
 __pycache__/
 /build/
+# custom-FFC build outputs and signing keys (never commit)
+/out/
+/tools/packaging/out/
+*.pem
+*.key
+CUSTOM*.xml
+CUSTOM*.bin
