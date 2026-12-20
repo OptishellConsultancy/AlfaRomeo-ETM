@@ -242,6 +242,84 @@ Artifacts (kept outside Git, under the firmware extraction dir / WSL
 blocks `01_btld_00001aba.bin` (`349eb65a…`, matches A-fact) and
 `02–09_swfl_*`.
 
+## D4 findings — a *second* signature layer: per-SWE RSA-1024 partition trailers (2026-12-20)
+
+Discovered while building the offline repack pipeline (`tools/extraction/ffc_repack.py`).
+The container-wide RSA-2048 XML-DSig (A10) is **not the only** authenticating
+signature in the FFC. Each flashable partition ("SWE" — software entity) carries
+its **own** signature in a binary trailer, verified by a **different** AandS
+operation. Static evidence from the verified firmware and the extracted rootfs
+(`~/etm-root-extract/.../ev_fs`).
+
+**The trailer.** 12 of the 21 blocks end in a 396-byte `BINARY-SEGMENT` whose
+target is `0x…FFE00` (e.g. HMI block `swfl_0000225f` → `0x737FFE00`). Decoded
+layout (big-endian):
+
+| Offset | Bytes | Meaning |
+|---|---|---|
+| `0x00` | `07`/`08` | entity type (`flsl`/`swfl`) |
+| `0x01`–`0x04` | e.g. `0000225F` | block-id number |
+| `0x05`–`0x07` | `5A 00 3D` | constant marker |
+| `0x08`–`0x0B` | `00 00 00 20` | field (algo/len id) |
+| `0x0C`–`0x8B` | 128 bytes, high-entropy | **RSA-1024 signature** |
+| `0x8C`–… | `03 "HMI"` | length-prefixed SWE label, then zero pad |
+
+The 128-byte field is **not** `SHA-256(payload)`, `SHA-256(decompressed)`, the
+block `FW-CHECKSUM`, nor any chunked/merkle hash of the partition that was tried
+— consistent with a signature, not a content hash.
+
+**Why RSA-1024, and what verifies it.** `/usr/sbin/sig-verify` (ARM ELF) states
+its contract in plain strings:
+
+```
+Use: sig-verify <hash> <signature>
+<hash> must be 16 bytes MD5 or 20 bytes SHA1
+<signature> must be 128 bytes long
+```
+
+and links `N9CPxyAandS19CVerifySweSignatureE` + `N9CPxyAandS13CCheckSigSha1E`. A
+128-byte signature over a 16/20-byte digest is **RSA-1024**. The AandS security
+API therefore exposes three distinct operations, two of which are separate from
+the container check:
+
+| AandS op | Role | Reproducible offline? |
+|---|---|---|
+| `CVerifyPKCS1Signature` | container RSA-2048 XML-DSig | only with FCA key — **enforced** (A10) |
+| `CVerifySweSignature` | **per-SWE RSA-1024**, trailer | only with a per-SWE key |
+| `CCheckSigSha1` / `CCheckSigDigest` | digest check feeding the above | n/a (hash) |
+
+**Where it runs.** In the Linux rootfs only the **client proxies** exist
+(`CPxyAandS` = *CPxy* = CommonAPI proxy); `FlashingHmi` and `sig-verify` both
+link them. The real AandS service is reached over VMOST/MOST —
+`libvmostpluginimc` forwards registrations to the **FADO side** (the secured
+companion node). **No SWE/AandS trust-anchor key is present in the rootfs**
+(only SSH host keys and the standard CA bundle). So both the container and
+per-SWE verifications execute on a secured processor whose code and keys are
+**not in this image**.
+
+**What D4 settles.** There are **two** key-gated signatures, not one. A modified
+partition invalidates (a) the container RSA-2048 *and* (b) that partition's
+RSA-1024 SWE trailer signature. "If we had the FCA container key" is therefore
+**not sufficient on its own** for the USB-FFC path — the per-SWE signature is a
+second, independent barrier.
+
+**What D4 does NOT settle (honest limits).**
+- Whether `CVerifySweSignature` is actually **invoked as a flash-gating step**
+  (per block) during a USB update, or is a residual/diagnostic capability, is
+  **unproven**: the deciding logic lives on the secured FADO/VMOST node, not in
+  the extracted rootfs. The container check *is* confirmed gating (A10); the
+  per-SWE check's enforcement is not.
+- The exact bytes the SWE signature covers (compressed payload vs decompressed
+  partition; MD5 vs SHA-1) could not be pinned, because verifying it needs the
+  OEM public key, which is on that secured node. So the trailer is **left
+  unchanged** by the repack and flagged, not recomputed.
+
+**Interaction with D3.** D4 concerns the **install (USB-FFC)** path only. The
+direct-eMMC route (D3) writes partition content without going through
+`FlashingHmi`/AandS at all, so it is gated by **neither** signature — D4 does
+not change the D3 conclusion, it reinforces why the install path is the harder
+one.
+
 ## Out of scope
 
 Obtaining root by exploit, remounting/writing the signed eMMC to run

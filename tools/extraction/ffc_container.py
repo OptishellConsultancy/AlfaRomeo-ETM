@@ -130,7 +130,13 @@ def parse_manifest(xml_path: str | Path) -> Container:
         sv = sig.findtext(DS + "SignatureValue")
         if sv:
             # SignatureValue is commonly line-wrapped; drop whitespace first.
-            sig_len = len(base64.b64decode("".join(sv.split()), validate=True))
+            # A repacked candidate may carry a non-cryptographic placeholder here
+            # (see ffc_repack.py); treat an undecodable value as "length unknown"
+            # rather than failing the whole parse.
+            try:
+                sig_len = len(base64.b64decode("".join(sv.split()), validate=True))
+            except Exception:
+                sig_len = None
         has_keyinfo = sig.find(DS + "KeyInfo") is not None
     return Container(version=version, blocks=blocks,
                      container_digest=(container_digest.lower() if container_digest else None),
