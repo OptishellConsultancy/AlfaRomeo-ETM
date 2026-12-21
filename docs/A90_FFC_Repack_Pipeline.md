@@ -97,11 +97,13 @@ can use a real key an owner can obtain:
 | Container | enveloped RSA-2048 XML-DSig (`CVerifyPKCS1Signature`) | 256-B SignatureValue, self-verify **OK** |
 | Per-SWE | RSA-1024 over SHA-1 of the partition, in the 396-B trailer (`CVerifySweSignature`) | 128-B signature, self-verify **OK** |
 
-> The test-key container digest uses an inclusive-C14N method that is
-> **self-consistent but not byte-identical to the OEM canonicalisation** (the OEM
-> enveloped digest could not be reproduced — see below). This does not affect
-> viability: the production signer computes its own canonicalisation with the OEM
-> key. Reproducing the OEM C14N would buy nothing without the key.
+> The test-key container digest uses the **OEM-faithful** canonicalisation:
+> enveloped removal **with tail preservation** (reattach the `</ds:Signature>`
+> trailing whitespace to the previous sibling before removing the element) +
+> inclusive C14N + SHA-256. This reproduces the stock manifest's reference digest
+> `/LEdgo0J…` byte-for-byte (verified; the method lives in `validate_ffc.py` and is
+> used by `ffc_sign.py`). So the canonicalisation is settled — the *only* thing
+> separating a test-key signature from a production one is the private key.
 
 ## What is proven vs. what remains
 
@@ -115,7 +117,11 @@ addresses) is correct; the two signing operations work mechanically.
 2. **Per-SWE RSA-1024** key for the partition trailer — a *second* barrier whose
    flash-time enforcement is unproven (it lives on the secured FADO/VMOST node),
    but which exists and would need handling if enforced.
-3. OEM enveloped-digest canonicalisation (irrelevant once the OEM signer is used).
+
+The OEM enveloped-digest canonicalisation, earlier thought unreproducible, **is
+resolved**: tail-preserving enveloped removal + inclusive C14N reproduces the
+stock reference digest exactly, so `ffc_sign.py` now signs the same bytes the OEM
+signer would. Only the keys remain.
 
 This is why the USB-FFC path is blocked for an owner, and why the direct-eMMC
 route (D3) — which bypasses `FlashingHmi`/AandS and both signatures — remains the

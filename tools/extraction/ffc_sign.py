@@ -11,10 +11,10 @@ IMPORTANT — what this is and is not:
     OEM public key, which is in the device; a test-key signature self-verifies
     here but is rejected on-device. There is no owner route to the OEM key, so
     this tool never produces an installable release.
-  * The enveloped-digest canonicalization here is standard inclusive C14N. It is
-    self-consistent (signs and verifies with the same key) but is NOT guaranteed
-    byte-identical to the OEM signer's canonicalization. That does not matter for
-    test validation and cannot be reconciled without the OEM toolchain.
+  * The enveloped-digest canonicalization here is OEM-faithful: enveloped removal
+    with tail preservation + inclusive C14N + SHA-256 reproduces the stock
+    manifest's reference digest byte-for-byte (verified; see validate_ffc.py). So
+    the only thing separating this from a production signature is the private key.
   * The per-SWE RSA-1024 partition-trailer signature (the SECOND layer) is NOT
     written here; see docs/A90_Deployment_Integrity_Analysis.md (D4).
 
@@ -55,10 +55,21 @@ def sign_container(manifest_in: Path, key_pem: Path, manifest_out: Path,
     if sig is None:
         raise ValueError("manifest has no <ds:Signature> to fill")
 
-    # 1) Reference digest: enveloped transform (remove Signature) + inclusive
-    #    C14N + SHA-256, base64.
+    # 1) Reference digest: enveloped transform (remove the Signature *element*)
+    #    + inclusive C14N + SHA-256, base64. The enveloped transform drops the
+    #    element but KEEPS the surrounding text nodes, so we must reattach the
+    #    Signature's tail (the whitespace after </ds:Signature>) to its previous
+    #    sibling before removing it — lxml's remove() would otherwise discard it
+    #    and change the canonical bytes. This reproduces the OEM reference digest
+    #    exactly (verified against the stock manifest; see validate_ffc.py).
     doc = copy.deepcopy(root)
     doc_sig = doc.find(DS + "Signature")
+    prev = doc_sig.getprevious()
+    if prev is not None:
+        prev.tail = (prev.tail or "") + (doc_sig.tail or "")
+    else:
+        parent = doc_sig.getparent()
+        parent.text = (parent.text or "") + (doc_sig.tail or "")
     doc_sig.getparent().remove(doc_sig)
     ref_digest = base64.b64encode(hashlib.sha256(_c14n(doc)).digest()).decode()
     sig.find(".//" + DS + "DigestValue").text = ref_digest
