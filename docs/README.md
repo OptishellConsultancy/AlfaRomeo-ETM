@@ -9,6 +9,7 @@ vehicle-runtime evidence — each doc states its level. Start with the
 | Doc | What it covers |
 |---|---|
 | [A90_Deployment_Integrity_Analysis.md](A90_Deployment_Integrity_Analysis.md) | The integrity model end to end: flash-time FFC signature (enforced), soft runtime `fisd`, flash-time-only boot chain (D3), and the **second** per-SWE RSA-1024 trailer signature (D4). The authoritative blocker analysis. |
+| [A90_OEM_Key_Provenance.md](A90_OEM_Key_Provenance.md) | Exhaustive, reproducible byte-level search of all 82 container segments + the verification call-path binaries for the OEM RSA-2048 key. Negative result: the key is not present in this image, consistent with D4 (it lives on the secured FADO/VMOST node). |
 | [A90_FFC_Repack_Pipeline.md](A90_FFC_Repack_Pipeline.md) | The offline pipeline that rebuilds a custom FFC with every recomputable integrity layer correct, stopping at the key(s). "Viable but for the key." |
 | [A90_FFC_Patch_Feasibility.md](A90_FFC_Patch_Feasibility.md) | Earlier feasibility study of patching the signed FFC container. |
 | [A90_Physical_Deployment_Runbook.md](A90_Physical_Deployment_Runbook.md) | Specialist-ready direct-eMMC edit procedure (the signature-free route) with mandatory backup/recovery. |
