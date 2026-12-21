@@ -25,12 +25,15 @@ SIGNED_XML    := $(OUT_DIR)/CUSTOM_FFC.signed.xml
 TEST_KEY      := $(OUT_DIR)/test_rsa2048.pem
 KEY           ?=
 
-.PHONY: build sign all verify gui clean help
+.PHONY: deps build sign all verify gui clean help
 
 help:
 	@sed -n '2,15p' $(lastword $(MAKEFILE_LIST))
 
-build:
+deps:
+	bash "$(HERE)preflight.sh"
+
+build: deps
 	@test -n "$(STOCK_BIN)" -a -n "$(MANIFEST)" -a -n "$(COMPANION)" \
 	  || { echo "set STOCK_BIN=, MANIFEST=, COMPANION="; exit 2; }
 	STOCK_BIN="$(STOCK_BIN)" MANIFEST="$(MANIFEST)" COMPANION="$(COMPANION)" \
@@ -49,7 +52,7 @@ endif
 
 all: build sign
 
-gui:
+gui: deps
 	$(PY) "$(HERE)ffc_build_gui.py"
 
 clean:

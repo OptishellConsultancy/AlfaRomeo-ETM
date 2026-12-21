@@ -25,13 +25,13 @@ if "%PROJ%"=="" (
   exit /b 1
 )
 
-echo Launching build GUI from %PROJ% ...
-wsl.exe -e bash -lic "cd '%PROJ%' && { [ -f ~/.venvs/etm/bin/activate ] && . ~/.venvs/etm/bin/activate; } ; python3 tools/packaging/ffc_build_gui.py"
+echo Checking dependencies and launching build GUI from %PROJ% ...
+wsl.exe -e bash -lic "cd '%PROJ%' && { [ -f ~/.venvs/etm/bin/activate ] && . ~/.venvs/etm/bin/activate; } ; bash tools/packaging/preflight.sh && python3 tools/packaging/ffc_build_gui.py"
 
 if errorlevel 1 (
   echo.
-  echo GUI exited with an error. If it was a missing-module error, install deps in WSL:
-  echo    pip install lxml   ^(and ensure e2fsprogs, gzip, openssl are present^)
+  echo Startup failed. If dependency install was blocked, run this once in WSL:
+  echo    sudo apt-get install -y python3-tk e2fsprogs gzip openssl make ^&^& python3 -m pip install lxml
   pause
 )
 endlocal
