@@ -2,14 +2,14 @@
 
 ## Desktop previews
 
-Captured in a desktop browser using HTML5 assets extracted from the local
-A90 firmware candidate. The inputs shown here are simulated.
+Captured in a desktop browser using HTML5 assets extracted from the A90
+firmware candidate. The inputs shown here are simulated. [Run the preview](#desktop-preview)
 
-**Performance Pages** ? Packaged 1280?480 view with mock oil pressure, boost and torque.
+**Performance Pages.** The packaged 1280×480 view with mock oil pressure, boost and torque.
 
 ![Packaged A90 Performance view showing mock readings of 49.3 psi oil pressure, 13.8 psi boost and 156 Nm torque](docs/images/a90-performance-desktop.png)
 
-**Android Auto sidebar** ? Factory fallback and the sidebar response to a mock fullscreen decision. A test pattern substitutes for phone video.
+**Android Auto sidebar.** Factory fallback and the sidebar response to a mock fullscreen decision. A test pattern substitutes for phone video.
 
 ![Android Auto sidebar desktop preview comparing 800-pixel fallback with the mock 1280-pixel fullscreen decision](docs/images/a90-android-auto-sidebar-desktop.png)
 
