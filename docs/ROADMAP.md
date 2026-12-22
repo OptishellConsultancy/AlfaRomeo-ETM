@@ -51,8 +51,31 @@ takes `oilPressurePsi`, `boostPressurePsi` (gauge pressure) and `engineTorqueNm`
 Each reading takes a numeric `value` and `remainingMs` from the validated
 publisher. Missing or expired readings display **Unavailable**. Pass `null`
 on disconnect or vehicle change. The existing candidate decoders cover oil
-temperature, raw pressure and battery voltage. Live sources for all three
-Technical Dials and the factory HMI bridge remain open.
+temperature, raw pressure and battery voltage. The FFC build stages the view
+under **Car → Performance**, with the factory page manager handling entry and
+Back. The view is unloaded when leaving the page. Live sources for all three
+Technical Dials and the telemetry publisher remain open.
+
+The [2.0 GME decoder](../tools/native/a90_gme_performance.c) handles candidate
+PCM oil pressure and absolute boost, PCM atmospheric pressure, and TCM
+measured engine torque. Gauge boost uses fresh atmospheric and absolute
+pressure samples. The decoder rejects older responses, wrong modules and
+disconnected sessions. It still needs A90-side capture and ECU variant
+verification. [Pinned ObdMetrics definitions](https://github.com/tzebrowski/ObdMetrics/blob/6fced6dcf3271fe3e22b1ae61eff3eda64b71b2f/src/main/resources/giulia_2.0_gme.json)
+
+To replay a read-only diagnostic trace offline, use one line per response
+from a single session. Columns are monotonic milliseconds, `PCM` or `TCM`,
+requested DID in hex, and the UDS payload in hex or `-` for a failed request.
+Use a trace with matched requests and verified module identity.
+
+```bash
+make -C tools/native performance-replay
+build/host/a90_gme_replay 1199 200 < trace.txt
+```
+
+The arguments specify the snapshot time and maximum sample age in
+milliseconds. The JSON matches `a90PerformancePage.render(snapshot)` and
+uses `null` for unavailable readings.
 
 ## B66 donor findings (2026-12-16)
 

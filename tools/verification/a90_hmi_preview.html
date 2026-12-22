@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>A90 desktop preview</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; background: #141d23; color: #eef4f5; font: 16px system-ui, sans-serif; }
+        main { margin: 0 auto; max-width: 1360px; padding: 28px; }
+        h1 { margin: 0 0 6px; font-size: 28px; }
+        p { margin: 0 0 18px; color: #b5c7ce; }
+        nav, .controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-bottom: 16px; }
+        [hidden] { display: none !important; }
+        button, select, input { font: inherit; color: inherit; background: #21343c; border: 1px solid #59737b; border-radius: 6px; padding: 8px 12px; }
+        button { cursor: pointer; }
+        button[aria-pressed="true"] { background: #7ddccb; color: #10201e; border-color: #7ddccb; }
+        button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #7ddccb; outline-offset: 2px; }
+        label { display: grid; gap: 4px; color: #c6d7dc; }
+        input { width: 122px; }
+        #viewport { width: 100%; overflow: hidden; background: black; }
+        iframe { display: block; width: 1280px; height: 480px; border: 0; transform-origin: top left; }
+        small { display: block; margin-top: 12px; color: #b5c7ce; overflow-wrap: anywhere; }
+    </style>
+</head>
+<body>
+<main>
+    <h1>A90 desktop preview</h1>
+    <p>HTML5 assets from the firmware candidate. Desktop browser with mock inputs.</p>
+    <nav aria-label="Screen">
+        <button type="button" id="show-performance" aria-pressed="true">Performance Pages</button>
+        <button type="button" id="show-projection" aria-pressed="false">Android Auto sidebar</button>
+    </nav>
+    <div class="controls" id="performance-controls">
+        <label>Oil pressure (psi) <input type="number" step="0.1" id="oil" value="49.3"></label>
+        <label>Turbo boost (psi) <input type="number" step="0.1" id="boost" value="13.8"></label>
+        <label>Engine torque (Nm) <input type="number" id="torque" value="156"></label>
+        <button type="button" id="toggle-telemetry">Run mock readings</button>
+        <button type="button" id="clear">Clear</button>
+    </div>
+    <p id="performance-note">Pause the readings to see the packaged screen expire stale values.</p>
+    <div class="controls" id="projection-controls" hidden>
+        <label>Mock display <select id="panel"><option value="1280">1280×480</option><option value="800">800×480</option></select></label>
+        <label>Mock projection decision <select id="profile"><option value="factory">Factory / fallback</option><option value="wide">Confirmed fullscreen</option></select></label>
+        <label>Factory interruption <select id="interruption"><option value="none">None</option><option value="camera">Reversing camera</option><option value="focus">Focus lost</option></select></label>
+    </div>
+    <p id="projection-note" hidden>The pattern substitutes for phone video. The preview runs the packaged sidebar code and uses the factory placeholder image.</p>
+    <div id="viewport"><iframe title="A90 display" id="screen"></iframe></div>
+    <small id="source"></small>
+</main>
+<script>
+    const assets = __A90_BUILD_ASSETS__;
+    const get = id => document.getElementById(id);
+    const iframe = get("screen");
+    const script = source => "<script>" + source.replace(/<\/script/gi, "<\\/script") + "</" + "script>";
+    let mode = "performance";
+    let streaming = false;
+    let width = 1280;
+
+    const performance = assets["performance.html"]
+        .replace('<link rel="stylesheet" href="performance.css">', () => "<style>" + assets["performance.css"] + "</style>")
+        .replace('<script src="performance.js"></' + 'script>', () => script(assets["performance.js"]));
+
+    function projectionState() {
+        var desktop = {
+            shouldBeVisible: false,
+            rvcActive: false,
+            popupIsShown: function () { return false; },
+            sefetyPopupIsShown: function () { return false; }
+        };
+        window.CM = { Desktop: desktop };
+        window.PM = {
+            getCurrentPage: function () { return "androidautoMain"; },
+            rvcManager: { isDuringDisclaimer: false }
+        };
+        var lastInterruption;
+        window.previewProjection = function (panel, profile, interruption) {
+            var wide = panel === 1280 && profile === "wide";
+            var container = document.getElementById("container");
+            container.className = (panel === 1280 ? "bigscreen " : "") +
+                (interruption === "focus" ? "" : "prjActive");
+            document.getElementById("pattern").style.width = (wide ? panel : Math.min(800, panel)) + "px";
+            desktop.shouldBeVisible = interruption === "focus";
+            desktop.rvcActive = interruption === "camera";
+            if (interruption !== lastInterruption) {
+                if (interruption === "focus") {
+                    window.jQuery(document).trigger("cmGoVisible");
+                } else if (interruption === "camera" || lastInterruption === "camera") {
+                    window.jQuery(document).trigger(interruption === "camera" ? "rvcShown" : "rvcHidden");
+                }
+                lastInterruption = interruption;
+            }
+            var sidebar = window.a90ProjectionSidebar;
+            sidebar.apply(sidebar.state().epoch, wide ? 1 : 0, 1000);
+        };
+    }
+
+    const projection = "<!doctype html><html><head><meta charset='utf-8'><style>" +
+        assets["projection.css"].replace("../../img/88/d/common/spotlight/spotlight-androidauto.png",
+            "data:image/png;base64," + assets["placeholder.png"]) + assets["sidebar.css"] +
+        "body{margin:0;background:#000}#container{height:480px;position:relative}" +
+        "#pattern{position:absolute;top:0;left:0;height:480px;display:grid;place-items:center;" +
+        "background:repeating-linear-gradient(135deg,#1b2c33 0 30px,#263e48 30px 60px);" +
+        "color:#d0e8ed;font:20px sans-serif}#androidautoMain{position:absolute;inset:0}" +
+        "</style></head><body><div id='container'><div id='pattern'>Mock phone frame</div>" +
+        "<section id='androidauto' class='hlfSection shown'>" + assets["projection.html"] +
+        "</section></div><section id='taskmanager'></section>" +
+        script(assets["jquery.js"]) + script("(" + projectionState.toString() + ")();") +
+        script(assets["sidebar.js"]) + "</body></html>";
+
+    function resize() {
+        get("viewport").style.maxWidth = width + "px";
+        const factor = Math.min(1, get("viewport").clientWidth / width);
+        iframe.style.width = width + "px";
+        iframe.style.transform = "scale(" + factor + ")";
+        get("viewport").style.height = 480 * factor + "px";
+    }
+
+    function reading(id) {
+        const value = get(id).valueAsNumber;
+        return Number.isFinite(value) ? {value, remainingMs:1000} : null;
+    }
+
+    function update() {
+        const display = iframe.contentWindow;
+        if (mode === "projection" && display.previewProjection) {
+            display.previewProjection(width, get("profile").value, get("interruption").value);
+        } else if (mode === "performance" && streaming && display.a90PerformancePage) {
+            display.a90PerformancePage.render({
+                oilPressurePsi: reading("oil"),
+                boostPressurePsi: reading("boost"),
+                engineTorqueNm: reading("torque")
+            });
+        }
+    }
+
+    function show(next) {
+        mode = next;
+        const sidebar = mode === "projection";
+        for (const name of ["performance", "projection"]) {
+            const active = name === mode;
+            get("show-" + name).setAttribute("aria-pressed", active);
+            get(name + "-controls").hidden = !active;
+            get(name + "-note").hidden = !active;
+        }
+        width = sidebar ? Number(get("panel").value) : 1280;
+        resize();
+        iframe.srcdoc = sidebar ? projection : performance;
+    }
+
+    get("show-performance").onclick = () => show("performance");
+    get("show-projection").onclick = () => show("projection");
+    get("panel").onchange = () => { width = Number(get("panel").value); resize(); update(); };
+    get("profile").onchange = update;
+    get("interruption").onchange = update;
+    get("toggle-telemetry").onclick = () => {
+        streaming = !streaming;
+        get("toggle-telemetry").textContent = streaming ? "Pause mock readings" : "Run mock readings";
+        update();
+    };
+    get("clear").onclick = () => {
+        streaming = false;
+        get("toggle-telemetry").textContent = "Run mock readings";
+        const page = iframe.contentWindow.a90PerformancePage;
+        if (page) page.render(null);
+    };
+    iframe.onload = update;
+    window.addEventListener("resize", resize);
+    setInterval(update, 250);
+    get("source").textContent = assets.candidate + " · HMI payload SHA-256 " + assets.hmiSha256;
+    show("performance");
+</script>
+</body>
+</html>

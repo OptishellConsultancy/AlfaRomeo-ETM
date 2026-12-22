@@ -1,5 +1,11 @@
 # ARM-emulation harness for the fullscreen companion
 
+This harness records the historical combined desktop and streaming build.
+The current default companion is desktop-only. Its worker-import check runs
+with `make -C tools/native`, and the desktop interposition coverage lives in
+`tests/test_a90_desktop_receive_adapter.py`. Use the historical companion
+for the GStreamer cases below.
+
 Runs `liba90_fullscreen.so.1` under `qemu-arm` (user-mode) to verify it on
 the target ARM ISA without the vehicle. See
 `docs/A90_ARM_Emulation_Verification.md` for results and limits.

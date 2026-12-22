@@ -6,8 +6,8 @@
 #
 # The .so is loaded via LD_PRELOAD into the desktop manager process.
 # Target: ARM Cortex-A (i.MX, armv7-a, hard-float, Thumb-2).
-# GStreamer, GLib, ILM and factory libraries are NOT linked at build
-# time — their symbols resolve at load time on the target.
+# ILM symbols resolve in the desktop manager. The Android Auto stream worker
+# is built separately with build_a90_factory_bridge.py for the bcm_aap process.
 
 CROSS_COMPILE ?= arm-linux-gnueabihf-
 CC      = $(CROSS_COMPILE)gcc
@@ -26,14 +26,10 @@ SRCDIR  = .
 BUILDDIR = ../../build/arm
 
 SOURCES = \
-    $(SRCDIR)/a90_companion.c \
     $(SRCDIR)/a90_desktop_receive_adapter.c \
     $(SRCDIR)/a90_desktop_receive_wait.c \
-    $(SRCDIR)/a90_factory_bridge.c \
     $(SRCDIR)/a90_ilm_geometry.c \
     $(SRCDIR)/a90_ilm_session.c \
-    $(SRCDIR)/a90_stream_reconfigure.c \
-    $(SRCDIR)/a90_projection_registration.c \
     $(SRCDIR)/a90_projection_desktop_owner.c \
     $(SRCDIR)/a90_frame_margin.c \
     $(SRCDIR)/a90_sha256.c
@@ -42,8 +38,17 @@ OBJECTS = $(patsubst $(SRCDIR)/%.c,$(BUILDDIR)/%.o,$(SOURCES))
 
 all: $(BUILDDIR)/liba90_fullscreen.so.1
 
-$(BUILDDIR)/liba90_fullscreen.so.1: $(OBJECTS)
-	$(CC) $(LDFLAGS) -o $@ $^ $(LIBS)
+HOST_CC ?= cc
+performance-replay: ../../build/host/a90_gme_replay
+
+../../build/host/a90_gme_replay: ../verification/a90_gme_replay.c a90_gme_performance.c \
+                              a90_gme_performance.h a90_performance_sample.h a90_performance_decode.h
+	mkdir -p $(@D)
+	$(HOST_CC) -std=c11 -O2 -Wall -Wextra -Werror -I. -o $@ ../verification/a90_gme_replay.c a90_gme_performance.c
+
+$(BUILDDIR)/liba90_fullscreen.so.1: $(OBJECTS) Makefile
+	$(CC) $(LDFLAGS) -o $@ $(OBJECTS) $(LIBS)
+	$(CROSS_COMPILE)nm -D --undefined-only $@ | awk '$$NF ~ /^(gst_|g_async_queue_|h264Streaming|_ZN14h264_streaming)/ { print "Unexpected desktop import: " $$NF; failed = 1 } END { exit failed }'
 	$(STRIP) --strip-unneeded $@
 	@echo "Built: $@"
 
@@ -60,4 +65,5 @@ clean:
 symbols: $(BUILDDIR)/liba90_fullscreen.so.1
 	$(CROSS_COMPILE)nm -D --defined-only $< | grep -v ' [a-z] '
 
-.PHONY: all clean symbols
+.DELETE_ON_ERROR:
+.PHONY: all clean symbols performance-replay

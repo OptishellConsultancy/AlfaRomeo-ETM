@@ -32,6 +32,7 @@ REAL_ONDEV="${REAL_ONDEV:-/mnt/hmi/bin/hmi_desktop_manager.real}"    # on-device
 FUID="${FUID:-2004}"; FGID="${FGID:-2004}"
 
 TOOLS="$(cd "$(dirname "${BASH_SOURCE[0]}")/../extraction" && pwd)"; export TOOLS
+HMI_TOOLS="${TOOLS%/*}/hmi"
 for f in "$STOCK_BIN" "$MANIFEST" "$COMPANION"; do [ -f "$f" ] || die "missing: $f"; done
 command -v debugfs >/dev/null || die "debugfs not found (install e2fsprogs)"
 mkdir -p "$WORK" "$OUT_DIR"
@@ -54,7 +55,14 @@ echo "==> 2/6 decompress partition image"
 gzip -dc "$WORK/hmi.payload" > "$WORK/hmi.ext4"
 echo "    ext4 bytes: $(stat -c%s "$WORK/hmi.ext4")  sha256: $(sha256sum "$WORK/hmi.ext4" | cut -c1-16)…"
 
-echo "==> 3/6 inject companion + wrapper (size-preserving)"
+echo "==> 3/6 install companion, wrapper and A90 HMI assets"
+HMI_HTML=/data/HTML5
+overlay_work="$(mktemp -d "$WORK/a90-hmi.XXXXXX")"
+trap 'rm -rf -- "$overlay_work"' EXIT
+debugfs -R "dump $HMI_HTML/index.html \"$overlay_work/stock-index.html\"" "$WORK/hmi.ext4" 2>/dev/null
+python3 "$HMI_TOOLS/stage_a90_sidebar.py" "$overlay_work/stock-index.html" \
+  "$overlay_work/overlay" --with-performance
+
 cat > "$WORK/wrapper.sh" <<EOF
 #!/bin/sh
 # Fullscreen companion wrapper. Preloads the companion, then execs the
@@ -62,18 +70,38 @@ cat > "$WORK/wrapper.sh" <<EOF
 export LD_PRELOAD=$PRELOAD_PATH
 exec $REAL_ONDEV "\$@"
 EOF
-debugfs -w "$WORK/hmi.ext4" >/dev/null 2>&1 <<EOF
+cat > "$overlay_work/install.txt" <<EOF
 link $TARGET_BIN ${TARGET_BIN}.real
 unlink $TARGET_BIN
-write $WORK/wrapper.sh $TARGET_BIN
-write $COMPANION $COMPANION_DST
+write "$WORK/wrapper.sh" $TARGET_BIN
+write "$COMPANION" $COMPANION_DST
 sif $TARGET_BIN mode 0100755
 sif $TARGET_BIN uid $FUID
 sif $TARGET_BIN gid $FGID
 sif $COMPANION_DST mode 0100644
 sif $COMPANION_DST uid $FUID
 sif $COMPANION_DST gid $FGID
+rm $HMI_HTML/index.html
+mkdir $HMI_HTML/html/apps/performance
+sif $HMI_HTML/html/apps/performance uid $FUID
+sif $HMI_HTML/html/apps/performance gid $FGID
 EOF
+
+mapfile -d '' -t hmi_assets < <(cd "$overlay_work/overlay" && find . -type f -print0 | sort -z)
+for asset in "${hmi_assets[@]}"; do
+    relative="${asset#./}"
+    destination="$HMI_HTML/$relative"
+    printf 'write "%s" %s\nsif %s mode 0100644\nsif %s uid %s\nsif %s gid %s\n' \
+        "$overlay_work/overlay/$relative" "$destination" "$destination" \
+        "$destination" "$FUID" "$destination" "$FGID" >> "$overlay_work/install.txt"
+    mkdir -p "$overlay_work/readback/$(dirname "$relative")"
+    printf 'dump %s "%s"\n' "$destination" "$overlay_work/readback/$relative" \
+        >> "$overlay_work/readback.txt"
+done
+debugfs -w -f "$overlay_work/install.txt" "$WORK/hmi.ext4" >/dev/null 2>"$overlay_work/install.log"
+debugfs -f "$overlay_work/readback.txt" "$WORK/hmi.ext4" >/dev/null 2>"$overlay_work/readback.log"
+diff -qr "$overlay_work/overlay" "$overlay_work/readback" ||
+    die "HMI asset readback mismatch in $WORK/hmi.ext4"
 e2fsck -fn "$WORK/hmi.ext4" >/dev/null 2>&1 || die "fsck failed on edited image"
 echo "    ${TARGET_BIN}.real sha256: $(debugfs -R "dump ${TARGET_BIN}.real $WORK/_r" "$WORK/hmi.ext4" 2>/dev/null; sha256sum "$WORK/_r" | cut -c1-16)… (guard-pinned, must be unchanged)"
 rm -f "$WORK/_r"

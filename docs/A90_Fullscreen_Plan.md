@@ -120,10 +120,19 @@ existing ILM session for geometry changes and restoration. The factory frame
 delivery and surface lifecycle callbacks still need to be connected and
 qualified against the actual A90 runtime.
 
+The default `liba90_fullscreen.so.1` build contains the desktop owner.
+The stock HIGH application's `/aap/bin/bcm_aap` needs
+`libh264streaming.so.0.1`. The stock `hmi_desktop_manager` needs ILM libraries
+and has no direct streaming-library dependency. The desktop
+companion's build checks that it imports no worker symbols. The separate
+producer still needs decoded-frame delivery to the desktop owner and
+qualification with the actual A90 sink.
+
 ## Historical first-test companion build
 
-`tools/native/Makefile` produces `build/arm/liba90_fullscreen.so.1` (22 KB,
-ARMv7-a Thumb-2, GLIBC ≤ 2.17). Build via WSL:
+`tools/native/Makefile` previously produced a combined
+`build/arm/liba90_fullscreen.so.1` (22 KB, ARMv7-a Thumb-2, GLIBC ≤ 2.17).
+The following describes that historical build:
 
     cd tools/native && make
 
