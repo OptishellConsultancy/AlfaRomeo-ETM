@@ -1,111 +1,64 @@
-# Alfa Romeo ETM — native fullscreen Android Auto
+# Giorgio ETM — Fullscreen & Performance Edition
 
-Make Android Auto fill the **8.8″ 1280×480** display of a privately owned 2018
-Giulia (A90 ETM, rotary controller, no touchscreen) **without** a Carlinkit-style
-adapter, by loading a small display companion (`liba90_fullscreen.so.1`) into the
-unit's own HMI. 800×480 compatibility, CarPlay, rotary controls, camera and
-notifications must all be preserved.
+Firmware development for the A90 infotainment unit in a 2018 Alfa Romeo Giulia with an 8.8-inch, 1280×480 display and rotary controller. The project targets native fullscreen Android Auto through the ETM’s own HMI and native Performance Pages backed by vehicle telemetry.
 
-This is reverse-engineering and offline modification of one's own device. See
-[AGENTS.md](AGENTS.md) for the engineering rules.
+The factory baseline is `090.000.061`. [`090.128.001`](docs/Custom_Release.md) is the planned release identifier. Development is currently offline. Vehicle deployment and qualification are pending.
 
----
+## Fullscreen Android Auto
 
-## Status (2026-12-20)
+<img src="docs/images/android-auto-widescreen-reference.png" width="760" alt="Google's widescreen Android Auto interface showing the app launcher and navigation">
 
-| Piece | State |
-|---|---|
-| Display companion `liba90_fullscreen.so.1` | built; **ARM-emulation-verified** (load, interposition wiring, 1280×480 geometry path). Full visual render is **bench-only**. |
-| FFC repack pipeline | **built and verified** — a modified container rebuilds with every recomputable integrity layer correct (82/82 segment CRCs, 21/21 block SHA-256, container digest). |
-| **Install blocker** | **two OEM signatures** gate the USB-FFC path: container **RSA-2048** (confirmed enforced) + per-SWE **RSA-1024** partition-trailer. **No owner/dealer/shop route to either key** exists. |
-| Vehicle deployment | **not done.** No flashing has been performed. |
+*Visual reference from Google’s widescreen Android Auto announcement.* [Original image and announcement](https://blog.google/products-and-platforms/platforms/android/upgrade-your-drive-android-auto/)
 
-**Bottom line:** everything that can be done offline *without a secret* is done and
-verified. The remaining step is OEM signing, which is not obtainable — so the
-USB-FFC path is blocked. The only signature-free route is a direct eMMC edit
-(physical, with recovery), documented but not performed. Details:
-[Deployment integrity analysis](docs/A90_Deployment_Integrity_Analysis.md),
-[FFC repack pipeline](docs/A90_FFC_Repack_Pipeline.md).
+The implementation references Gen 3 B66 firmware `119.001.009`. B66 advertises a wide profile to the phone, reconfigures the decoder after the phone selects a profile, and updates the Android Auto video layer. In the A90 software test, the companion crops a 1280×720 frame to 1280×480 and restores factory geometry on disconnect. The integrated A90 display, phone negotiation and rotary controls still require target testing. [B66 donor analysis](docs/B66_Backport.md#static-donor-evidence) · [A90 fullscreen plan](docs/A90_Fullscreen_Plan.md) · [Software projection test](tests/a90_software_image/a90_software_projection.c)
 
----
+## Performance Pages
 
-## Build a custom FFC (offline)
+<img src="docs/images/alfa-romeo-technical-dials-reference.jpg" width="480" alt="Alfa Romeo's factory Technical Dials showing oil pressure, turbo boost and engine torque">
 
-Produces an **unauthenticated candidate** (optionally test-key-signed). It will
-**not** flash on the vehicle — a test key self-verifies but the ETM trusts only
-the OEM key. This is for pipeline validation and specialist hand-off.
+*Factory Technical Dials image from the Alfa Romeo Giulia and Stelvio Quadrifoglio brochure.* [Original Alfa Romeo brochure, page 29](https://www.alfaromeobr.com.br/assets/catalogos/Alfa-Romeo-Giulia-Stelvio-Quadrifoglio-2021-UK.pdf#page=29)
 
-**Windows (GUI):** double-click **`build.bat`** — pick the stock firmware, its
-manifest, and the companion; click *Build* or *Build + Sign*. (Runs through WSL.)
+B66’s `/data/HTML5/html/performance/performance.html` defines the oil pressure, boost and torque gauges shown above. Its `hmi_mycar` service handles vehicle telemetry. The project’s Performance view implements those three readouts in an original layout and displays **Unavailable** for missing or stale data. Live A90 signals and the factory HMI bridge are still pending. [B66 Performance Pages findings](docs/B66_Backport.md#performance-pages) · [A90 Performance view](tools/hmi/performance.html) · [Performance Pages roadmap](docs/ROADMAP.md#performance-pages-work)
 
-**WSL / command line:**
-```bash
-make -C tools/packaging build  STOCK_BIN=…/stock.bin MANIFEST=…/ETM_FFC.xml COMPANION=…/liba90_fullscreen.so.1
-make -C tools/packaging sign                 # test key (or KEY=…/key.pem)
-make -C tools/packaging all                  # build + sign
-```
+## Offline build
 
-Requirements (WSL/Linux): `python3` + `lxml`, `e2fsprogs` (debugfs/e2fsck),
-`gzip`, `openssl`. Stock firmware, build outputs and keys stay **out of Git**.
+The FFC repack pipeline produces a development candidate and verifies its segment checksums and hashes. Vehicle installation via USB requires OEM-signed firmware. Use generated test keys for offline validation and keep stock firmware, build outputs and keys out of Git. [Offline workflow](docs/Offline_Build_And_Verification_Workflow.md) · [Deployment integrity](docs/A90_Deployment_Integrity_Analysis.md)
 
----
+On Windows, open `build.bat` to launch the WSL build GUI. Select the stock firmware, its manifest and the companion library. Choose **Build** or **Build + Sign** for optional test signing.
 
-## Repository map
-
-```
-build.bat              Windows launcher for the build GUI
-AGENTS.md              engineering charter (rules — read first)
-README.md              this file
-docs/                  research evidence & write-ups  (see docs/README.md for the index)
-tools/
-  extraction/          FFC container library + repack + signer
-                       (ffc_container.py, ffc_repack.py, ffc_sign.py)
-  packaging/           build front-end: build_custom_ffc.sh, Makefile, ffc_build_gui.py
-  native/              the display companion and its C sources
-  patching/            binary-patch generators (adaptive AAP experiments)
-  qualification/       offline checkers (loader, session, runtime audit)
-  verification/        arm_emu/ — QEMU-ARM harness for the companion
-tests/                 pytest suite (patch mechanics, companion behaviour, geometry)
-patches/               historical fixed-wide manifests + the ILM diff
-```
-
----
-
-## Key documents
-
-Start here, then use [`docs/README.md`](docs/README.md) for the full index.
-
-- **Deployment & signing:** [Deployment integrity analysis](docs/A90_Deployment_Integrity_Analysis.md) ·
-  [FFC repack pipeline](docs/A90_FFC_Repack_Pipeline.md) ·
-  [Physical deployment runbook](docs/A90_Physical_Deployment_Runbook.md) ·
-  [Shop hand-off one-pager](docs/A90_Shop_Handoff_OnePage.md)
-- **The companion:** [ARM-emulation verification](docs/A90_ARM_Emulation_Verification.md) ·
-  [Desktop companion guard](docs/A90_Desktop_Companion_Guard.md) ·
-  [Fullscreen plan](docs/A90_Fullscreen_Plan.md)
-- **Android Auto geometry / plan:** [Roadmap](docs/ROADMAP.md) ·
-  [Adaptive AAP](docs/Adaptive_AAP_090.000.061.md) ·
-  [Pixel-exact geometry](docs/A90_Pixel_Exact_Geometry.md)
-
----
-
-## Tests
+From the repository root in WSL or Linux:
 
 ```bash
-python -m unittest discover -s tests -v     # or: pytest -q
+make -C tools/native
+make -C tools/packaging build STOCK_BIN=/path/to/stock.bin \
+  MANIFEST=/path/to/ETM_FFC.xml COMPANION="$PWD/build/arm/liba90_fullscreen.so.1"
+make -C tools/packaging verify
 ```
 
-These cover patch mechanics, companion behaviour and geometry — **not** vehicle
-runtime. Synthetic/host/ARM-emulation results do not qualify the real ETM patch;
-the verification ladder (static → host → ARM-emulation → bench → vehicle) is kept
-explicit in the docs.
+The companion build uses GNU Make and an ARMv7-A hard-float cross-compiler (`arm-linux-gnueabihf-gcc`). Packaging uses Python 3 with `lxml`, `e2fsprogs`, `gzip` and `openssl`.
 
----
+## Verification
 
-## Rules & safety
+Run the Python test suite and the GStreamer software projection fixture from the repository root:
 
-Read [AGENTS.md](AGENTS.md). In short: analyse integrity mechanisms freely, but do
-not forge or defeat a third-party signature, use a key obtained without
-authorization, or rely on a verification flaw to run unsigned code on the vehicle;
-offline pipelines use self-generated **test** keys only. Do not flash the vehicle
-without explicit authorization and a validated recovery procedure. Keep proprietary
-firmware and extracted binaries out of Git.
+```bash
+python3 -m unittest discover -s tests -v
+node tests/test_a90_performance_page.js
+node tests/test_a90_sidebar_hmi.js
+docker build -f tests/a90_software_image/Dockerfile -t a90-software-projection .
+docker run --rm a90-software-projection
+```
+
+The fixture should report a 1280×480 crop, an 800×480 fallback and restoration of factory geometry on disconnect. Check for GStreamer plugin setup errors if the fixture fails before rendering. [Software fixture](tests/a90_software_image/a90_software_projection.c)
+
+## Repository guide
+
+| Path | Contents |
+| --- | --- |
+| [`tools/native/`](tools/native) | ARM companion, projection geometry and telemetry decoding |
+| [`tools/packaging/`](tools/packaging) and [`tools/extraction/`](tools/extraction) | Offline FFC builder, container tooling and test signing |
+| [`tools/patching/`](tools/patching) | Version-specific patch generators |
+| [`tools/qualification/`](tools/qualification) and [`tests/`](tests) | Offline checks and regression fixtures |
+| [`docs/`](docs/README.md) | Engineering notes, roadmap and verification evidence |
+
+See the [engineering charter](AGENTS.md) for firmware handling and recovery requirements.
