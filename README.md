@@ -14,11 +14,13 @@ The implementation references Gen 3 B66 firmware `119.001.009`. B66 advertises a
 
 ## Performance Pages
 
-<img src="docs/images/alfa-romeo-technical-dials-reference.jpg" width="480" alt="Alfa Romeo's factory Technical Dials showing oil pressure, turbo boost and engine torque">
+<img src="docs/images/a90-performance-preview.png" width="760" alt="A90 Performance development view at 1280 by 480, with oil pressure, turbo boost and engine torque all unavailable">
 
-*Factory Technical Dials image from the Alfa Romeo Giulia and Stelvio Quadrifoglio brochure.* [Original Alfa Romeo brochure, page 29](https://www.alfaromeobr.com.br/assets/catalogos/Alfa-Romeo-Giulia-Stelvio-Quadrifoglio-2021-UK.pdf#page=29)
+*1280×480 browser capture of the A90 Performance view from this repository.* All three readings display **Unavailable** with no live telemetry source connected.
 
-B66’s `/data/HTML5/html/performance/performance.html` defines the oil pressure, boost and torque gauges shown above. Its `hmi_mycar` service handles vehicle telemetry. The project’s Performance view implements those three readouts in an original layout and displays **Unavailable** for missing or stale data. Live A90 signals and the factory HMI bridge are still pending. [B66 Performance Pages findings](docs/B66_Backport.md#performance-pages) · [A90 Performance view](tools/hmi/performance.html) · [Performance Pages roadmap](docs/ROADMAP.md#performance-pages-work)
+The current FFC builder packages the display companion. Inspection of the HMI partition in `out/CUSTOM.bin` confirmed that the Performance view is absent. Packaging the page, registering it in the A90 HMI menu, and connecting verified live signals are still pending. [A90 Performance view](tools/hmi/performance.html) · [Performance Pages roadmap](docs/ROADMAP.md#performance-pages-work)
+
+The three readouts follow B66’s factory Technical Dials. [B66 Performance Pages findings](docs/B66_Backport.md#performance-pages) · [Alfa Romeo’s factory reference, page 29](https://www.alfaromeobr.com.br/assets/catalogos/Alfa-Romeo-Giulia-Stelvio-Quadrifoglio-2021-UK.pdf#page=29)
 
 ## Offline build
 
