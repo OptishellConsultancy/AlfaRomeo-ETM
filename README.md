@@ -4,23 +4,14 @@ Firmware development for the A90 infotainment unit in a 2018 Alfa Romeo Giulia w
 
 The factory baseline is `090.000.061`. [`090.128.001`](docs/Custom_Release.md) is the planned release identifier. Development is currently offline. Vehicle deployment and qualification are pending.
 
-## Fullscreen Android Auto
+## What the build contains
 
-<img src="docs/images/android-auto-widescreen-reference.png" width="760" alt="Google's widescreen Android Auto interface showing the app launcher and navigation">
+The HMI partition extracted from `out/CUSTOM.bin` contains `liba90_fullscreen.so.1` and a launcher that preloads it before starting the factory desktop manager. The inspected candidate ships the stock HTML5 interface. It has no Performance Pages screen or Android Auto sidebar overlay.
 
-*Visual reference from Google’s widescreen Android Auto announcement.* [Original image and announcement](https://blog.google/products-and-platforms/platforms/android/upgrade-your-drive-android-auto/)
+## Offline development
 
-The implementation references Gen 3 B66 firmware `119.001.009`. B66 advertises a wide profile to the phone, reconfigures the decoder after the phone selects a profile, and updates the Android Auto video layer. In the A90 software test, the companion crops a 1280×720 frame to 1280×480 and restores factory geometry on disconnect. The integrated A90 display, phone negotiation and rotary controls still require target testing. [B66 donor analysis](docs/B66_Backport.md#static-donor-evidence) · [A90 fullscreen plan](docs/A90_Fullscreen_Plan.md) · [Software projection test](tests/a90_software_image/a90_software_projection.c)
-
-## Performance Pages
-
-<img src="docs/images/a90-performance-preview.png" width="760" alt="A90 Performance development view at 1280 by 480, with oil pressure, turbo boost and engine torque all unavailable">
-
-*1280×480 browser capture of the A90 Performance view from this repository.* All three readings display **Unavailable** with no live telemetry source connected.
-
-The current FFC builder packages the display companion. Inspection of the HMI partition in `out/CUSTOM.bin` confirmed that the Performance view is absent. Packaging the page, registering it in the A90 HMI menu, and connecting verified live signals are still pending. [A90 Performance view](tools/hmi/performance.html) · [Performance Pages roadmap](docs/ROADMAP.md#performance-pages-work)
-
-The three readouts follow B66’s factory Technical Dials. [B66 Performance Pages findings](docs/B66_Backport.md#performance-pages) · [Alfa Romeo’s factory reference, page 29](https://www.alfaromeobr.com.br/assets/catalogos/Alfa-Romeo-Giulia-Stelvio-Quadrifoglio-2021-UK.pdf#page=29)
+- **Android Auto.** The GStreamer test crops a synthetic 1280×720 frame to 1280×480, exercises the 800×480 fallback, and verifies restoration of factory geometry on disconnect. Fullscreen projection with a phone on the A90 remains unverified. [Software projection test](tests/a90_software_image/a90_software_projection.c) · [A90 fullscreen plan](docs/A90_Fullscreen_Plan.md)
+- **Performance Pages.** The repository has a standalone browser view for oil pressure, boost and torque. Packaging the view, adding it to the A90 menu, and connecting verified live telemetry are pending. [Source view](tools/hmi/performance.html) · [Performance Pages roadmap](docs/ROADMAP.md#performance-pages-work)
 
 ## Offline build
 
