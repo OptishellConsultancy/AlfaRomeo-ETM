@@ -14,7 +14,7 @@ Progress on the first does not imply the second.
 | Owner lifecycle adapter | `a90_ilm_events.h` | **Done.** open / ack / pixels / close. |
 | Desktop companion + executable/caller guard | `a90_desktop_receive_adapter.c` | **Done** (A1/A2, this branch). |
 | Input coordinate map | `a90_fullscreen_input.h` | Built, gated on admitted wide session. **Not wired** to the real AA input encoder. |
-| Sidebar policy | `a90_sidebar_policy.h` | Built. **Not wired** to real HMI foreground/interruption or the placeholder. |
+| Sidebar policy | `a90_sidebar_policy.h`, `tools/hmi/a90-sidebar.js` | Desktop decision and factory HTML5 subscriber verified offline. The native-to-HMI publisher and target validation are open. |
 | Decoded-frame diagnostic | `a90_pixel_probe.h` | Bench RGB24 reference verify (1280×720). Not a production admission credential. |
 | **Decoded-frame margin proof (B1)** | `a90_frame_margin.c`, `a90_fullscreen_admit.h` | **Done.** Proves 1280×720 with exactly 120 uniform letterbox rows top/bottom from the pixels alone; sole constructor of `uncropped`. A failing frame cannot admit the wide crop (host + ARM tested). |
 
@@ -55,13 +55,30 @@ Connect the map to the encoder only where its ABI requires `y+120`, gated
 on the admitted wide session. Host test with a shim encoder; ARM build.
 **Blocked on:** B2.
 
-### B4. Sidebar wiring  *(needs HMI signal evidence)*
-Wire `a90_sidebar_policy` to the real HMI foreground + interruption state
-and to `androidautoRightPlaceholder` only. Needs the HMI projection/state
-signals identified (hmi_bl_mdprojection / desktop manager). Suppress only
-on confirmed wide projection; restore on every transition.
-**Evidence needed:** HMI state routing (partly in the geometry extract we
-hold; confirm). **Risk:** must never touch camera/notifications/other modes.
+### B4. Sidebar wiring
+
+The [HTML5 subscriber](../tools/hmi/a90-sidebar.js) uses the factory
+`androidautoMain` page, `prjActive` and task manager classes, and the
+desktop manager's popup and camera state. Its CSS selector applies only to
+`androidautoRightPlaceholder`. Factory page loss, native visibility,
+projection changes, popups and camera events restore the placeholder.
+
+A local publisher should read `a90ProjectionSidebar.state()`, call
+`a90_owner_sidebar_policy` on the desktop ILM owner thread with the current
+surface lifetime and phone selection, then deliver the result in order
+through `a90ProjectionSidebar.apply(epoch, policy, remainingMs)`. The
+subscriber rejects replies from earlier HMI states, checks factory state
+again before hiding the placeholder and sets a timeout of at most one
+second on each update. Live publisher transport and factory frame delivery
+remain open. [Factory event evidence](ETM_Carlinkit_CL11_CL13_Findings.md#cl13--html5-sidebar-and-decoder-configuration)
+
+The overlay tool accepts the exact stock A90 index and preserves other HTML
+entries. Use an offline filesystem copy for further staging:
+
+```bash
+python3 -m tools.hmi.stage_a90_sidebar /path/to/stock/HTML5/index.html build/sidebar-overlay
+node tests/test_a90_sidebar_hmi.js
+```
 
 ### B5. Lifecycle & failure qualification  *(offline + bench)*
 Offline: profile transitions wide↔small, reselection both directions,

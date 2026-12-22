@@ -7,6 +7,10 @@ typedef enum {
     A90_SIDEBAR_HIDE_PROJECTION_PLACEHOLDER = 1
 } A90SidebarPolicy;
 
+/* Query on the desktop ILM owner thread, with the current HMI state. */
+A90SidebarPolicy a90_owner_sidebar_policy(uint64_t lifetime, uint64_t selection,
+                                          int aa_foreground, int factory_interruption);
+
 /* Only the AA right-hand placeholder is affected. Never change global HMI
  * visibility, camera overlays, notifications or other projection modes.
  * The native UI owner must reevaluate on every relevant state transition. */

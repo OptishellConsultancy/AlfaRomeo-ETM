@@ -27,8 +27,12 @@ phone accepted.
 | Qualify the integrated candidate | Run existing host and ARM regressions, then compare wide, small, interrupted and reconnected sessions on the actual A90 stack. Record observed phone selection, decoded frame size, compositor readback and restoration. |
 
 The companion now has a measured-frame callback. The earlier startup shortcut
-that forced a wide crop was removed. The factory callbacks and target
-qualification are still open. See the [fullscreen plan](A90_Fullscreen_Plan.md).
+that forced a wide crop was removed. The desktop owner exposes
+`a90_owner_sidebar_policy` for the verified projection session, with
+foreground and interruption inputs supplied by the HMI. The software fixture
+exercises focus loss, interruption, profile changes and disconnect against
+that owner. The factory HMI binding and target callbacks still need
+qualification. See the [fullscreen plan](A90_Fullscreen_Plan.md).
 
 ## Performance Pages work
 
@@ -39,6 +43,16 @@ pages. Show unavailable data when a source is invalid or stale. Use B66 as a
 behavioral reference. Qualify these pages independently of Android Auto, and
 retain the existing authorized installation and recovery gates for the
 combined release.
+
+The [Performance view](../tools/hmi/performance.html) implements the B66
+Technical Dials readouts for engine oil pressure, turbo boost and engine torque
+with an original layout. Its `a90PerformancePage.render(snapshot)` entry point
+takes `oilPressurePsi`, `boostPressurePsi` (gauge pressure) and `engineTorqueNm`.
+Each reading takes a numeric `value` and `remainingMs` from the validated
+publisher. Missing or expired readings display **Unavailable**. Pass `null`
+on disconnect or vehicle change. The existing candidate decoders cover oil
+temperature, raw pressure and battery voltage. Live sources for all three
+Technical Dials and the factory HMI bridge remain open.
 
 ## B66 donor findings (2026-12-16)
 

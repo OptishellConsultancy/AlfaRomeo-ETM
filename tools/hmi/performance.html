@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Performance</title>
+    <link rel="stylesheet" href="performance.css">
+</head>
+<body>
+    <main>
+        <h1>Performance</h1>
+        <dl class="readouts">
+            <div class="readout">
+                <dt>Engine oil pressure</dt>
+                <dd>
+                    <span class="reading" id="oil-pressure">Unavailable</span>
+                    <span class="unit" id="oil-pressure-unit" hidden>psi</span>
+                </dd>
+            </div>
+            <div class="readout">
+                <dt>Turbo boost</dt>
+                <dd>
+                    <span class="reading" id="boost-pressure">Unavailable</span>
+                    <span class="unit" id="boost-pressure-unit" hidden>psi</span>
+                    <div class="scale" id="boost-pressure-scale" aria-hidden="true" hidden><span></span></div>
+                </dd>
+            </div>
+            <div class="readout">
+                <dt>Engine torque</dt>
+                <dd>
+                    <span class="reading" id="engine-torque">Unavailable</span>
+                    <span class="unit" id="engine-torque-unit" hidden>Nm</span>
+                    <div class="scale" id="engine-torque-scale" aria-hidden="true" hidden><span></span></div>
+                </dd>
+            </div>
+        </dl>
+    </main>
+    <script src="performance.js"></script>
+</body>
+</html>

@@ -229,29 +229,51 @@ int main(int argc, char **argv)
     A90ProjectionPush producer = {.fd=fd[1], .pid=getpid(), .uid=getuid()};
     assert(a90_owner_surface_open(fd[0], getpid(), getuid(), 1) == A90_ILM_FACTORY);
     select_profile(&producer, 1, A90_PROFILE_WIDE);
+    uint64_t wide_selection = a90_owner_selection_token();
+    assert(a90_owner_sidebar_policy(1, wide_selection, 1, 0) == A90_SIDEBAR_FACTORY);
     GstSample *wrong = decode_pattern(1280, 720, 128);
     assert(observe(1, wrong) == A90_ILM_REJECTED && commits == 0);
+    assert(a90_owner_sidebar_policy(1, wide_selection, 1, 0) == A90_SIDEBAR_FACTORY);
     gst_sample_unref(wrong);
     g_print("PASS wrong margin rejected without a geometry commit\n");
     GstSample *wide = decode_pattern(1280, 720, 120);
     assert(observe(1, wide) == A90_ILM_WIDE && commits == 1);
     render_and_check(wide, 1280, 120);
+    assert(a90_owner_sidebar_policy(1, wide_selection, 1, 0) ==
+           A90_SIDEBAR_HIDE_PROJECTION_PLACEHOLDER);
+    assert(a90_owner_sidebar_policy(1, wide_selection, 0, 0) == A90_SIDEBAR_FACTORY);
+    assert(a90_owner_sidebar_policy(1, wide_selection, 1, 1) == A90_SIDEBAR_FACTORY);
+    assert(a90_owner_sidebar_policy(1, wide_selection, 1, 0) ==
+           A90_SIDEBAR_HIDE_PROJECTION_PLACEHOLDER);
 
-    select_profile(&producer, 2, A90_PROFILE_SMALL);
+    A90IlmResult result;
+    uint64_t now = (uint64_t)g_get_monotonic_time() / 1000;
+    assert(a90_push_select(&producer, 2, A90_PROFILE_SMALL));
+    assert(a90_owner_dispatch(now, 1000, &result) == 1 && result == A90_ILM_FACTORY);
+    assert(a90_owner_sidebar_policy(1, wide_selection, 1, 0) == A90_SIDEBAR_FACTORY);
+    assert(a90_push_complete(&producer, 2, A90_PROFILE_SMALL, 1));
+    assert(a90_owner_dispatch(now, 1000, &result) == 1 && result == A90_ILM_FACTORY);
     assert(commits == 2 && memcmp(&live, &factory, sizeof(live)) == 0);
     GstSample *small = decode_pattern(800, 480, 0);
     assert(observe(1, small) == A90_ILM_FACTORY && commits == 2);
     render_and_check(small, 800, 0);
+    assert(a90_owner_sidebar_policy(1, a90_owner_selection_token(), 1, 0) ==
+           A90_SIDEBAR_FACTORY);
     gst_sample_unref(small);
 
     select_profile(&producer, 3, A90_PROFILE_WIDE);
     assert(observe(1, wide) == A90_ILM_WIDE && commits == 3);
+    assert(a90_owner_sidebar_policy(1, wide_selection, 1, 0) == A90_SIDEBAR_FACTORY);
+    assert(a90_owner_sidebar_policy(1, a90_owner_selection_token(), 1, 0) ==
+           A90_SIDEBAR_HIDE_PROJECTION_PLACEHOLDER);
     gst_sample_unref(wide);
     a90_push_revoke(&producer);
-    A90IlmResult result;
     assert(a90_owner_dispatch((uint64_t)g_get_monotonic_time() / 1000,
                               1000, &result) == -1 && result == A90_ILM_FACTORY);
     assert(commits == 4 && memcmp(&live, &factory, sizeof(live)) == 0);
+    assert(a90_owner_sidebar_policy(1, a90_owner_selection_token(), 1, 0) ==
+           A90_SIDEBAR_FACTORY);
     g_print("PASS disconnect restores factory geometry\n");
+    g_print("PASS sidebar policy follows admitted geometry, focus, interruption and fallback\n");
     return 0;
 }

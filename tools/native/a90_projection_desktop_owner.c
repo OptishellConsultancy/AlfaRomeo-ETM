@@ -3,6 +3,7 @@
 #endif
 #include "a90_projection_push_receiver.h"
 #include "a90_fullscreen_admit.h"
+#include "a90_sidebar_policy.h"
 #include "a90_stream_reconfigure.h"
 
 /* Called exclusively on the existing desktop ILM owner thread.
@@ -60,4 +61,13 @@ int a90_owner_poll_fd(void)
 uint64_t a90_owner_selection_token(void)
 {
     return owner.events.session.selection;
+}
+
+A90SidebarPolicy a90_owner_sidebar_policy(uint64_t lifetime, uint64_t selection,
+                                          int aa_foreground, int factory_interruption)
+{
+    if (owner.fd < 0 || owner.pending.request || owner.deadline.request)
+        return A90_SIDEBAR_FACTORY;
+    return a90_sidebar_policy(&owner.events, lifetime, selection,
+                              aa_foreground, factory_interruption);
 }

@@ -18,7 +18,8 @@ DESKTOP_HASH = "781564ff5dcfc4b60592d175c409da9186021b01f6904c4cf0d7c3b986c35f74
 EVENT_IMPORTS = {"_ZN19C_HMI_BaseTransport12GetEHMessageEmm",
                  "_ZN12CAKSemaphore18SemaphoreMutexTakeER15pthread_mutex_tmm"}
 EXPORTS = {"a90_owner_surface_open", "a90_owner_dispatch", "a90_owner_observe_frame",
-           "a90_owner_surface_close", "a90_owner_poll_fd", "a90_owner_selection_token"}
+           "a90_owner_surface_close", "a90_owner_poll_fd", "a90_owner_selection_token",
+           "a90_owner_sidebar_policy"}
 ILM_IMPORTS = {"ilm_getPropertiesOfSurface", "ilm_getPropertiesOfLayer",
                "ilm_surfaceSetSourceRectangle", "ilm_surfaceSetDestinationRectangle",
                "ilm_layerSetSourceRectangle", "ilm_layerSetDestinationRectangle",
