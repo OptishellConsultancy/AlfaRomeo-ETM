@@ -37,10 +37,9 @@ int a90_frame_margin_verify(const uint8_t *pixels, size_t length, size_t stride,
         return 0;
 
     size_t row_bytes = (size_t)width * bytes_per_pixel;
-    if (stride < row_bytes)
-        return 0;
-    /* Last byte read is row (height-1), column (row_bytes-1). */
-    if (length < (size_t)(height - 1) * stride + row_bytes)
+    /* Check the full last row without overflowing size_t on ARM32. */
+    if (stride < row_bytes || length < row_bytes ||
+        stride > (length - row_bytes) / (height - 1))
         return 0;
 
     uint8_t fill[4];

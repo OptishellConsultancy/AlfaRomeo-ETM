@@ -17,7 +17,7 @@ EVENT_HASH = "80cd27f7ab6537c357f323cc724310ad5d6b154c2784ecb8bca40c1c6546dc02"
 DESKTOP_HASH = "781564ff5dcfc4b60592d175c409da9186021b01f6904c4cf0d7c3b986c35f74"
 EVENT_IMPORTS = {"_ZN19C_HMI_BaseTransport12GetEHMessageEmm",
                  "_ZN12CAKSemaphore18SemaphoreMutexTakeER15pthread_mutex_tmm"}
-EXPORTS = {"a90_owner_surface_open", "a90_owner_dispatch", "a90_owner_observe",
+EXPORTS = {"a90_owner_surface_open", "a90_owner_dispatch", "a90_owner_observe_frame",
            "a90_owner_surface_close", "a90_owner_poll_fd", "a90_owner_selection_token"}
 ILM_IMPORTS = {"ilm_getPropertiesOfSurface", "ilm_getPropertiesOfLayer",
                "ilm_surfaceSetSourceRectangle", "ilm_surfaceSetDestinationRectangle",
@@ -99,7 +99,7 @@ def main():
         with tempfile.TemporaryDirectory() as tmp:
             objects = []
             for name in ("a90_projection_desktop_owner.c", "a90_ilm_session.c",
-                         "a90_ilm_geometry.c") + (("a90_desktop_receive_wait.c",) if a.pthread else ()) + (("a90_desktop_receive_adapter.c", "a90_sha256.c") if a.event else ()):
+                         "a90_ilm_geometry.c", "a90_frame_margin.c") + (("a90_desktop_receive_wait.c",) if a.pthread else ()) + (("a90_desktop_receive_adapter.c", "a90_sha256.c") if a.event else ()):
                 obj = str(Path(tmp) / (name + ".o"))
                 subprocess.run(driver + ["-std=c11", "-O2", "-Wall", "-Wextra",
                                "-Werror", "-fPIC"] + (["-DA90_INTERPOSE", f'-DA90_DESKTOP_SHA256="{desktop_hash}"'] if a.event else []) + ["-c", str(source / name), "-o", obj],

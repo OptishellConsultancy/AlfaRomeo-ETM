@@ -64,6 +64,9 @@ int main(void)
     assert(a90_frame_margin_verify(buf, len, W - 1u, W, H, 1) == 0);
     assert(a90_frame_margin_verify(buf, len - 1u, W, W, H, 1) == 0);
 
+    /* The old span calculation wrapped for this stride on host and ARM. */
+    assert(a90_frame_margin_verify(buf, len, SIZE_MAX / (H - 1) + 1, W, H, 1) == 0);
+
     /* A single non-fill pixel in either margin fails the proof. */
     len = build(1, W, 0x00, 120, 599);
     buf[50u * W] = 0xFF;

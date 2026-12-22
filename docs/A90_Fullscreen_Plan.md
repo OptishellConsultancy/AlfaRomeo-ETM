@@ -94,7 +94,16 @@ exploit, or write the signed eMMC to run unsigned code. The engineering
 track produces a correct, bench-qualified implementation; whether it can
 be delivered depends entirely on D1/D2.
 
-## First-test companion build
+## Current companion entry point
+
+The companion no longer applies fullscreen geometry on pipeline admission.
+The desktop owner expects an acknowledged selection and a decoded frame via
+`a90_owner_observe_frame`. The callback measures the margins and uses the
+existing ILM session for geometry changes and restoration. The factory frame
+delivery and surface lifecycle callbacks still need to be connected and
+qualified against the actual A90 runtime.
+
+## Historical first-test companion build
 
 `tools/native/Makefile` produces `build/arm/liba90_fullscreen.so.1` (22 KB,
 ARMv7-a Thumb-2, GLIBC ≤ 2.17). Build via WSL:
@@ -120,12 +129,3 @@ monitor thread applies ILM geometry directly (surface source crops the
 reboot), no frame margin proof (uncropped not verified from pixels), no
 sidebar suppression, no IPC-based projection owner. These are addressed
 in subsequent increments.
-
-**Deployment:** firmware installed via USB; FFC block re-signing has
-community solutions. The companion is added to the `HMI_BL_DesktopManager`
-service's `LD_PRELOAD=` line.
-
-## Immediate next step
-
-Firmware packaging: integrate the `.so` into a flashable FFC USB image
-using the community re-signing approach. Then bench test on the Giulia.

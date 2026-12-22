@@ -10,6 +10,36 @@ Historical CL02–CL13 reports are archived in this directory. Static findings a
 
 No target execution or deployment has been verified. CL14–CL15 detailed evidence is not yet archived.
 
+## A90 fullscreen parity work
+
+Use the existing [A90 adaptive Android Auto patch](Adaptive_AAP_090.000.061.md)
+and Stage 1 fixtures as the comparison for projection behavior. Use stock
+090.000.061 for factory features and the 800×480 fallback. Record the exact
+candidate and reference hashes for each comparison. The adaptive patch is
+offline evidence and its advertised profile alone does not prove what the
+phone accepted.
+
+| Work | Acceptance |
+|---|---|
+| Connect the factory decoded-frame and surface lifecycle callbacks to the desktop owner | Apply a single 1280×480 crop from 1280×720 after wide acknowledgement and a measured frame. Restore stock geometry on small selection, disconnect, or failure. Reject stale frames after reconnect. |
+| Connect the Android Auto placeholder to HMI foreground and interruption events | Hide only the right-side Android Auto placeholder during active fullscreen projection. Restore it when projection loses focus or closes. Keep the factory sidebar on fallback. |
+| Compare input, audio and HMI behavior | Exercise the factory rotary and steering-wheel controls, Android Auto audio and calls, CarPlay, camera and notifications against the references. Change input mapping only if the factory encoder contract requires it. |
+| Qualify the integrated candidate | Run existing host and ARM regressions, then compare wide, small, interrupted and reconnected sessions on the actual A90 stack. Record observed phone selection, decoded frame size, compositor readback and restoration. |
+
+The companion now has a measured-frame callback. The earlier startup shortcut
+that forced a wide crop was removed. The factory callbacks and target
+qualification are still open. See the [fullscreen plan](A90_Fullscreen_Plan.md).
+
+## Performance Pages work
+
+Keep Performance Pages independent of the fullscreen path. Verify the A90
+read-only source, identity, units and freshness for each signal before using
+it. Connect verified signals to the existing decoders and implement native
+pages. Show unavailable data when a source is invalid or stale. Use B66 as a
+behavioral reference. Qualify these pages independently of Android Auto, and
+retain the existing authorized installation and recovery gates for the
+combined release.
+
 ## B66 donor findings (2026-12-16)
 
 B66 has now been extracted and compared. See [B66 donor-backed backport](B66_Backport.md).

@@ -14,8 +14,8 @@ class ProjectionPushTests(unittest.TestCase):
 #include "a90_projection_desktop_owner.c"
 static int ends;
 A90IlmResult a90_ilm_observe(A90IlmSession *s,uint64_t g,uint64_t q,const A90GeometryInput *input) {
-    (void)s; (void)g; (void)q; (void)input;
-    return A90_ILM_REJECTED;
+    assert(s->generation==g && s->selection==q);
+    return input->uncropped ? A90_ILM_WIDE : A90_ILM_FACTORY;
 }
 A90IlmResult a90_ilm_begin(A90IlmSession *s,uint64_t g) {
     s->generation=g; s->active=1; s->selection=0; return A90_ILM_FACTORY;
@@ -82,6 +82,25 @@ int main(void) {
     assert(ends==2);
     assert(a90_owner_dispatch(423,20,&r)==0 && ends==2);
     a90_push_revoke(&p);
+
+    assert(socketpair(AF_UNIX,SOCK_SEQPACKET,0,fd)==0);
+    p=(A90ProjectionPush){.fd=fd[1],.pid=getpid(),.uid=getuid()};
+    assert(a90_owner_surface_open(fd[0],getpid(),getuid(),2)==A90_ILM_FACTORY);
+    static uint8_t pixels[1280*720];
+    pixels[120*1280]=pixels[599*1280]=1;
+    A90GeometryInput input={2,1280,480,30,300,1280,720,1};
+    assert(a90_push_select(&p,1,2));
+    assert(a90_owner_dispatch(500,20,&r)==1);
+    assert(a90_owner_observe_frame(2,1,&input,pixels,sizeof pixels,1280,1)==A90_ILM_REJECTED);
+    assert(a90_push_complete(&p,1,2,1));
+    assert(a90_owner_dispatch(501,20,&r)==1);
+    uint64_t selection=a90_owner_selection_token();
+    assert(a90_owner_observe_frame(1,selection,&input,pixels,sizeof pixels,1280,1)==A90_ILM_REJECTED);
+    assert(a90_owner_observe_frame(2,selection,&input,NULL,0,1280,1)==A90_ILM_FACTORY);
+    assert(a90_owner_observe_frame(2,selection,&input,pixels,sizeof pixels,1280,1)==A90_ILM_WIDE);
+    assert(a90_owner_surface_close(2)==A90_ILM_FACTORY);
+    assert(a90_owner_observe_frame(2,selection,&input,pixels,sizeof pixels,1280,1)==A90_ILM_REJECTED);
+    a90_push_revoke(&p);
     return 0;
 }
 """
@@ -92,5 +111,6 @@ int main(void) {
             subprocess.run(["gcc", "-D_GNU_SOURCE", "-std=c11", "-Wall",
                             "-Wextra", "-Werror", "-I",
                             str(ROOT / "tools/native"), str(src),
+                            str(ROOT / "tools/native/a90_frame_margin.c"),
                             "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True, timeout=10)

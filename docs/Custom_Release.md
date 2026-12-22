@@ -13,4 +13,11 @@ This is project metadata only. Do not alter factory compatibility identifiers, u
 - Fullscreen: native 1280x480 Android Auto, dynamic resolution negotiation, 800x480 fallback and session-aware sidebar management.
 - Performance: backported Performance Pages with verified vehicle telemetry.
 
+Fullscreen should preserve the existing A90 projection behavior with a wider
+active display area. Compare with the adaptive A90 patch and stock fallback,
+including controls, audio and factory HMI interruptions. Track completion in
+[A90 fullscreen parity work](ROADMAP.md#a90-fullscreen-parity-work).
+Performance Pages are a separate release objective with their own signal and
+HMI qualification.
+
 The release name describes the intended completed release, not current implementation or qualification status. The distribution filename is provisional pending updater compatibility verification.

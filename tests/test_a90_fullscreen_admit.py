@@ -13,6 +13,8 @@ HARNESS = r"""
 #include "a90_ilm_abi.h"
 #include "a90_stream_reconfigure.h"
 #include "a90_fullscreen_admit.h"
+#include "a90_projection_push.h"
+#include "a90_projection_desktop_owner.c"
 #include <assert.h>
 #include <string.h>
 #include <stdio.h>
@@ -61,6 +63,54 @@ static const A90Geometry WIDE = {
     {0, 120, 1280, 480}, {0, 0, 1280, 480}, {0, 0, 1280, 480}, {0, 0, 1280, 480}
 };
 
+static void select_profile(A90ProjectionPush *producer, uint32_t id,
+                           unsigned profile, uint64_t now)
+{
+    A90IlmResult result;
+    assert(a90_push_select(producer, id, profile));
+    assert(a90_owner_dispatch(now, 20, &result) == 1 && result == A90_ILM_FACTORY);
+    assert(a90_push_complete(producer, id, profile, 1));
+    assert(a90_owner_dispatch(now + 1, 20, &result) == 1 && result == A90_ILM_FACTORY);
+}
+
+static void test_owner_lifecycle(A90GeometryInput input)
+{
+    live = FACTORY;
+    for (uint64_t lifetime = 1; lifetime <= 2; ++lifetime) {
+        int fd[2];
+        A90IlmResult result;
+        assert(socketpair(AF_UNIX, SOCK_SEQPACKET, 0, fd) == 0);
+        A90ProjectionPush producer = {.fd=fd[1], .pid=getpid(), .uid=getuid()};
+        assert(a90_owner_surface_open(fd[0], getpid(), getuid(), lifetime) == A90_ILM_FACTORY);
+
+        select_profile(&producer, 1, A90_PROFILE_WIDE, 100);
+        uint64_t selection = a90_owner_selection_token();
+        size_t length = make_frame(1);
+        assert(a90_owner_observe_frame(lifetime, selection, &input,
+                                       frame, length, 1280, 1) == A90_ILM_WIDE);
+        assert(memcmp(&live, &WIDE, sizeof(live)) == 0);
+
+        select_profile(&producer, 2, A90_PROFILE_SMALL, 110);
+        assert(memcmp(&live, &FACTORY, sizeof(live)) == 0);
+        assert(a90_owner_observe_frame(lifetime, selection, &input,
+                                       frame, length, 1280, 1) == A90_ILM_REJECTED);
+
+        select_profile(&producer, 3, A90_PROFILE_WIDE, 120);
+        assert(a90_owner_observe_frame(lifetime, a90_owner_selection_token(), &input,
+                                       frame, length, 1280, 1) == A90_ILM_WIDE);
+        if (lifetime == 1) {
+            a90_push_revoke(&producer);
+            assert(a90_owner_dispatch(130, 20, &result) == -1 && result == A90_ILM_FACTORY);
+        } else {
+            assert(a90_owner_surface_close(1) == A90_ILM_REJECTED);
+            assert(memcmp(&live, &WIDE, sizeof(live)) == 0);
+            assert(a90_owner_surface_close(2) == A90_ILM_FACTORY);
+            a90_push_revoke(&producer);
+        }
+        assert(memcmp(&live, &FACTORY, sizeof(live)) == 0);
+    }
+}
+
 int main(void)
 {
     A90GeometryInput in = {0, 1280, 480, 30, 300, 1280, 720, 0};
@@ -83,6 +133,7 @@ int main(void)
     assert(a90_events_pixels_measured(&f, 1, 1, in, frame, bad, 1280u, 1) == A90_ILM_REJECTED);
     assert(memcmp(&live, &FACTORY, sizeof(live)) == 0);
 
+    test_owner_lifecycle(in);
     puts("OK");
     return 0;
 }
@@ -98,7 +149,7 @@ class FullscreenAdmitTests(unittest.TestCase):
         cls.addClassCleanup(cls._tmp.cleanup)
         d = Path(cls._tmp.name)
         (d / "h.c").write_text(HARNESS)
-        flags = ["-O2", "-UNDEBUG", "-Wall", "-Wextra", "-Werror", "-std=c11",
+        flags = ["-D_GNU_SOURCE", "-O2", "-UNDEBUG", "-Wall", "-Wextra", "-Werror", "-std=c11",
                  "-I", str(NATIVE)]
         files = [str(NATIVE / name) for name in
                  ("a90_ilm_session.c", "a90_ilm_geometry.c", "a90_frame_margin.c")]
