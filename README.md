@@ -1,114 +1,73 @@
 # Giorgio ETM — Fullscreen & Performance Edition
 
+An offline firmware project for the 2018 Alfa Romeo Giulia A90 head unit with the 8.8-inch display and rotary controller. On Windows, open **`preview.bat`** to see the packaged Technical Dials screen, or **`build.bat`** to build a new candidate. [Preview setup](#preview-on-windows)
+
 **Fullscreen Android Auto**
 
 ![Android Auto navigation and media across the full 1280×480 view, with the Alfa Romeo sidebar hidden.](docs/images/a90-android-auto-fullscreen-preview.png)
 
-*Layout reference at the A90’s 1280×480 aspect ratio, cropped from Google’s widescreen demo. The intended result fills the panel with phone projection and hides the Alfa Romeo sidebar. [Google’s widescreen demo](https://blog.google/products-and-platforms/platforms/android/new-ways-to-stay-connected-and-entertained-in-your-car/)*
+*Reference for the intended fullscreen layout at 1280×480. Android Auto fills the panel and the Alfa Romeo sidebar is hidden. [Google’s widescreen demo](https://blog.google/products-and-platforms/platforms/android/new-ways-to-stay-connected-and-entertained-in-your-car/)*
 
 **Technical Dials**
 
 ![Packaged Technical Dials at 1280×480 showing oil pressure, turbo boost, and engine torque with example readings.](docs/images/a90-technical-dials-preview.png)
 
-*The page from `CUSTOM.bin`, rendered with the stock A90 QtWebKit engine in WSL. Example values show all three dials in their populated state. [Recorded-data capture and verification](docs/A90_Feature_Completion.md#recorded-vehicle-data-capture)*
+*The page from `CUSTOM.bin`, rendered with the stock A90 graphics libraries and populated with example readings. [Recorded-data verification](docs/A90_Feature_Completion.md#recorded-vehicle-data-capture)*
 
-Firmware development for the A90 infotainment unit in a 2018 Alfa Romeo Giulia with an 8.8-inch, 1280×480 display and rotary controller. The project targets native fullscreen Android Auto through the ETM’s own HMI and native Performance Pages backed by vehicle telemetry.
+## Preview on Windows
 
-The factory baseline is `090.000.061`. [`090.128.001`](docs/Custom_Release.md) is the planned release identifier. Development is currently offline. Vehicle deployment and qualification are pending.
+1. Build `CUSTOM.bin` and `CUSTOM_FFC.xml` with `build.bat`, or keep an existing pair together in one folder.
+2. Double-click [`preview.bat`](preview.bat). It uses the newest complete build in `out` or `build/a90-telemetry-bench`. To choose a different build, drag its folder onto `preview.bat` or run `preview.bat "D:\path\to\build"` from the repository in Command Prompt.
+3. Wait for the launcher to check and extract the packaged screen, then look for **A90 Technical Dials – ARM QtWebKit (QEMU)**. Close that window to end the preview.
 
-OEM signing is required for installation. The build, compositor tests, and UI rendering can be verified offline. A head-unit session with a phone and a verified live telemetry source are still needed to qualify both features on the vehicle.
+The preview opens the packaged Technical Dials at 1280×480 using the stock A90 QtWebKit engine under ARM emulation. All three readings show **Unavailable** without a telemetry source. This desktop run covers the rendering process. A full head-unit boot and live Android Auto projection require separate tests.
 
-## What the build contains
+### First-time setup
 
-The current builder packages the desktop-only `liba90_fullscreen.so.1`, a launcher for the factory desktop manager, the Android Auto sidebar assets, and a **Car → Performance** menu entry. The desktop companion excludes the streaming-worker imports owned by `bcm_aap`. The build reads back the HMI assets from the filesystem image before repacking.
-
-## Offline development
-
-- **Android Auto.** The projection bench build opens a local worker connection and checks desktop readiness before advertising wide. The desktop owner checks the acknowledged profile, decoded margins, and ILM surface size before applying the 1280×480 crop, then publishes the confirmed state to the sidebar. Offline tests cover reconnect, 800×480 fallback, geometry restoration, and QtWebKit sidebar behavior. Actual phone and head unit display behavior still need A90 qualification. [Software projection test](tests/a90_software_image/a90_software_projection.c) · [A90 feature completion plan](docs/A90_Feature_Completion.md)
-- **Performance Pages.** The bench build includes the Technical Dials view and a publisher that accepts correlated 2.0 GME diagnostic responses. The page shows **Unavailable** for readings without a valid, fresh sample. A verified A90 acquisition source and live comparison against vehicle readings are pending. [Source view](tools/hmi/performance.html) · [Performance Pages plan](docs/A90_Feature_Completion.md#gen-3-technical-dials-on-a90)
-
-## Offline build
-
-The FFC repack pipeline produces a development candidate and verifies its segment checksums and hashes. Vehicle installation via USB requires OEM-signed firmware. Use generated test keys for offline validation and keep stock firmware, build outputs and keys out of Git. [Offline workflow](docs/Offline_Build_And_Verification_Workflow.md) · [Deployment integrity](docs/A90_Deployment_Integrity_Analysis.md)
-
-On Windows, open `build.bat` to launch the WSL build GUI. Select the stock firmware, its manifest and the companion library. Choose **Build** or **Build + Sign** for optional test signing.
-
-Supply the extracted A90 runtime root in **A90 runtime root (optional projection bench)** to include the Android Auto worker in both application partitions. This candidate is for offline qualification. [Build instructions and feature completion plan](docs/A90_Feature_Completion.md)
-
-From the repository root in WSL or Linux:
+Use Ubuntu as your default WSL 2 distribution and enable Linux GUI support. On a fresh Ubuntu setup, install the preview tools in WSL. [Microsoft’s WSL GUI setup](https://learn.microsoft.com/windows/wsl/tutorials/gui-apps)
 
 ```bash
-make -C tools/native
-make -C tools/packaging build STOCK_BIN=/path/to/stock.bin \
-  MANIFEST=/path/to/ETM_FFC.xml COMPANION="$PWD/build/arm/liba90_fullscreen.so.1"
-make -C tools/packaging verify
+sudo apt install qemu-user gcc-arm-linux-gnueabihf e2fsprogs qtbase5-dev libqt5webkit5-dev python3-venv
+python3 -m venv ~/.venvs/etm
+~/.venvs/etm/bin/python3 -m pip install ziglang
 ```
 
-The companion build uses GNU Make and an ARMv7-A hard-float cross-compiler (`arm-linux-gnueabihf-gcc`). Packaging uses Python 3 with `lxml`, `e2fsprogs`, `gzip` and `openssl`.
-
-## Desktop preview
-
-Generate a standalone browser preview from a freshly built candidate in WSL or Linux:
+The preview also needs two directories extracted from your stock `090.000.061` firmware. Create links from WSL at the repository root, using your own paths. The `ev_fs` directory contains `lib` and `usr/lib`. The `system` directory contains `qt5` and comes from application partition `swfl_0000225e`. [Stock runtime notes](docs/A90_Runtime_Closure.md#reproduce-from-verified-inputs)
 
 ```bash
-python3 tools/verification/preview_a90_hmi.py out/CUSTOM.bin out/CUSTOM_FFC.xml
+mkdir -p build/a90-preview
+ln -s /path/to/ev_fs build/a90-preview/ev_fs
+ln -s /path/to/extracted/system build/a90-preview/system
 ```
 
-Open `build/a90-desktop-preview.html` in a desktop browser. The tool checks the
-HMI payload against the manifest and extracts the packaged HTML5 assets. The
-preview lets you feed and pause mock Performance readings, switch projection
-sizes and exercise the Android Auto sidebar during interruptions. It uses a
-test pattern for phone video and runs without the native ETM services.
+The launcher uses the installed Qt 5 headers or a local header directory linked at `build/a90-preview/qt5-headers`. Keep the stock files and build outputs local.
 
-To render the packaged view in WSL or Linux with PyQt5 QtWebKit installed:
+## Build a candidate
 
-```bash
-QT_QPA_PLATFORM=offscreen python3 tools/verification/capture_a90_performance.py \
-  out/CUSTOM.bin out/CUSTOM_FFC.xml build/a90-technical-dials-idle.png
-```
+1. In WSL, run `make -C tools/native` to build the companion library.
+2. In Windows, open [`build.bat`](build.bat). Select the stock `090.000.061` firmware, its matching manifest, and `build/arm/liba90_fullscreen.so.1`.
+3. Supply the extracted `ev_fs` directory under **A90 runtime root (optional projection bench)** to include the Android Auto worker. Choose an output folder and click **Build**.
 
-Add `--obdgraphs-log trip.log --elapsed-ms 414289` to render a snapshot from a compatible trip export. The [recorded-data capture procedure](docs/A90_Feature_Completion.md#recorded-vehicle-data-capture) uses the stock ARM QtWebKit libraries.
+The build produces `CUSTOM.bin` and `CUSTOM_FFC.xml`. **Build + Sign** can apply a test key for offline checks. **Vehicle installation requires OEM signing.** [Build and verification details](docs/A90_Feature_Completion.md#build-and-inspect-the-offline-candidate)
 
-### Open the stock A90 renderer in a desktop window
+## What’s verified
 
-On WSLg or Linux with a Wayland session, use `qemu-arm`, the ARM cross-compiler,
-`ziglang`, and Qt 5 development headers. Give the launcher the extracted stock
-root filesystem, the `system` directory from the stock application partition
-`swfl_0000225e`, and the Qt header directory containing `QtWidgets`.
+- **Android Auto.** Offline tests cover the fullscreen crop, 800×480 fallback, reconnect, and sidebar behavior. A session with a real phone on the A90 remains to be tested. [Fullscreen plan](docs/A90_Fullscreen_Plan.md)
+- **Technical Dials.** The packaged screen renders in the stock graphics engine and can display recorded values. Live oil pressure, boost, and torque still need a verified A90 telemetry source. [Feature status and test results](docs/A90_Feature_Completion.md)
+
+## Developer tools
+
+To open the preview directly from WSL or Linux with Wayland, give the launcher the firmware, the stock library directories, and the Qt headers. You can pass a saved `snapshot.json` as the sixth argument. [Recorded-data capture procedure](docs/A90_Feature_Completion.md#recorded-vehicle-data-capture)
 
 ```bash
 bash tools/verification/run_a90_hmi_qemu.sh out/CUSTOM.bin out/CUSTOM_FFC.xml \
   /path/to/ev_fs /path/to/extracted/system /path/to/qt5-headers
 ```
 
-The launcher checks the packaged HMI against the manifest and opens Technical
-Dials at 1280×480 using the stock ARM QtWebKit 5.6.2 libraries. An optional
-sixth argument takes a `snapshot.json` from the recorded-data workflow. Close
-the window to exit. The launcher emulates the rendering process. A full ETM
-boot, factory services, and phone projection are outside this desktop run.
-
-## Verification
-
-Run the Python test suite and the GStreamer software projection fixture from the repository root:
+To generate a standalone browser preview with sample readings and an Android Auto test pattern, run the following command and open `build/a90-desktop-preview.html`.
 
 ```bash
-python3 -m unittest discover -s tests -v
-node tests/test_a90_performance_page.js
-node tests/test_a90_sidebar_hmi.js
-docker build -f tests/a90_software_image/Dockerfile -t a90-software-projection .
-docker run --rm a90-software-projection
+python3 tools/verification/preview_a90_hmi.py out/CUSTOM.bin out/CUSTOM_FFC.xml
 ```
 
-The fixture should report a 1280×480 crop, an 800×480 fallback and restoration of factory geometry on disconnect. Check for GStreamer plugin setup errors if the fixture fails before rendering. [Software fixture](tests/a90_software_image/a90_software_projection.c)
-
-## Repository guide
-
-| Path | Contents |
-| --- | --- |
-| [`tools/native/`](tools/native) | ARM companion, projection geometry and telemetry decoding |
-| [`tools/packaging/`](tools/packaging) and [`tools/extraction/`](tools/extraction) | Offline FFC builder, container tooling and test signing |
-| [`tools/patching/`](tools/patching) | Version-specific patch generators |
-| [`tools/qualification/`](tools/qualification) and [`tests/`](tests) | Offline checks and regression fixtures |
-| [`docs/`](docs/README.md) | Engineering notes, roadmap and verification evidence |
-
-See the [engineering charter](AGENTS.md) for firmware handling and recovery requirements.
+[Offline build and test commands](docs/Offline_Build_And_Verification_Workflow.md) · [Engineering notes](docs/README.md) · [Engineering charter](AGENTS.md)
