@@ -18,7 +18,7 @@ An offline firmware project for the 2018 Alfa Romeo Giulia A90 head unit with th
 
 1. Build `CUSTOM.bin` and `CUSTOM_FFC.xml` with `build.bat`, or keep an existing pair together in one folder.
 2. Double-click [`preview.bat`](preview.bat). It uses the newest complete build in `out` or `build/a90-telemetry-bench`. To choose a different build, drag its folder onto `preview.bat` or run `preview.bat "D:\path\to\build"` from the repository in Command Prompt.
-3. Wait for the launcher to check and extract the packaged screen, then look for **A90 Technical Dials – ARM QtWebKit (QEMU)**. Close that window to end the preview.
+3. Wait for the launcher to check and extract the packaged screen, then look for **A90 Technical Dials – ARM QtWebKit (QEMU)**. The launcher opens one window at a time. Close it to end the preview.
 
 The preview opens the packaged Technical Dials at 1280×480 using the stock A90 QtWebKit engine under ARM emulation. All three readings show **Unavailable** without a telemetry source. This desktop run covers the rendering process. A full head-unit boot and live Android Auto projection require separate tests.
 

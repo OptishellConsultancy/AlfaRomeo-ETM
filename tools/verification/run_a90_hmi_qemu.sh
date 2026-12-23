@@ -7,6 +7,16 @@ die() { printf '%s\n' "$*" >&2; exit 1; }
 tools_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd "$tools_dir/../.." && pwd)
 
+# Take the lock before reading the firmware so repeated clicks cannot queue windows.
+command -v flock >/dev/null || die "Missing WSL tool: flock (util-linux)."
+[[ -d "${XDG_RUNTIME_DIR:-}" ]] || die "No desktop session found. Open the preview in WSLg or a Wayland session."
+exec {preview_lock}>"$XDG_RUNTIME_DIR/a90-hmi-preview.lock"
+flock -n -E 73 "$preview_lock" || {
+    [[ $? -eq 73 ]] || die "Could not lock the A90 preview."
+    echo "The A90 preview is already opening or open."
+    exit 0
+}
+
 if [[ $# -eq 0 || ( $# -eq 2 && "$1" == --windows-folder ) ]]; then
     candidate=
     if [[ $# -eq 2 ]]; then
