@@ -20,8 +20,10 @@
             unit.hidden = !valid;
             if (scale) {
                 scale.hidden = !valid;
-                scale.firstElementChild.style.width = valid ?
-                    Math.max(0, Math.min(100, sample.value * 100 / scaleMax)) + "%" : "0%";
+                var fraction = valid ? Math.max(0, Math.min(1, sample.value / scaleMax)) : 0;
+                var angle = "rotate(" + (fraction * 240 - 120) + "deg)";
+                scale.style.webkitTransform = angle;
+                scale.style.transform = angle;
             }
             if (valid) {
                 timeout = window.setTimeout(function () {

@@ -31,6 +31,7 @@ SOURCES = \
     $(SRCDIR)/a90_ilm_geometry.c \
     $(SRCDIR)/a90_ilm_session.c \
     $(SRCDIR)/a90_projection_desktop_owner.c \
+    $(SRCDIR)/a90_sidebar_status.c \
     $(SRCDIR)/a90_frame_margin.c \
     $(SRCDIR)/a90_sha256.c
 
@@ -42,9 +43,10 @@ HOST_CC ?= cc
 performance-replay: ../../build/host/a90_gme_replay
 
 ../../build/host/a90_gme_replay: ../verification/a90_gme_replay.c a90_gme_performance.c \
+                              a90_sidebar_status.c a90_sidebar_status.h \
                               a90_gme_performance.h a90_performance_sample.h a90_performance_decode.h
 	mkdir -p $(@D)
-	$(HOST_CC) -std=c11 -O2 -Wall -Wextra -Werror -I. -o $@ ../verification/a90_gme_replay.c a90_gme_performance.c
+	$(HOST_CC) -std=c11 -O2 -Wall -Wextra -Werror -I. -o $@ $(filter %.c,$^)
 
 $(BUILDDIR)/liba90_fullscreen.so.1: $(OBJECTS) Makefile
 	$(CC) $(LDFLAGS) -o $@ $(OBJECTS) $(LIBS)
@@ -53,7 +55,7 @@ $(BUILDDIR)/liba90_fullscreen.so.1: $(OBJECTS) Makefile
 	@echo "Built: $@"
 
 $(BUILDDIR)/%.o: $(SRCDIR)/%.c | $(BUILDDIR)
-	$(CC) $(CFLAGS) -I$(SRCDIR) -c -o $@ $<
+	$(CC) $(CFLAGS) -MMD -MP -I$(SRCDIR) -c -o $@ $<
 
 $(BUILDDIR):
 	mkdir -p $@
@@ -64,6 +66,8 @@ clean:
 # Show which symbols the .so exports (interposition + diagnostics)
 symbols: $(BUILDDIR)/liba90_fullscreen.so.1
 	$(CROSS_COMPILE)nm -D --defined-only $< | grep -v ' [a-z] '
+
+-include $(OBJECTS:.o=.d)
 
 .DELETE_ON_ERROR:
 .PHONY: all clean symbols performance-replay

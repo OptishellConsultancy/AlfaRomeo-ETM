@@ -8,29 +8,32 @@
 </head>
 <body>
     <main>
-        <h1>Performance</h1>
+        <h1>Technical Dials</h1>
         <dl class="readouts">
             <div class="readout">
                 <dt>Engine oil pressure</dt>
-                <dd>
+                <dd class="dial">
                     <span class="reading" id="oil-pressure">Unavailable</span>
                     <span class="unit" id="oil-pressure-unit" hidden>psi</span>
+                    <div class="dial-limits" aria-hidden="true"><span>L</span><span>H</span></div>
                 </dd>
             </div>
             <div class="readout">
                 <dt>Turbo boost</dt>
-                <dd>
+                <dd class="dial">
                     <span class="reading" id="boost-pressure">Unavailable</span>
                     <span class="unit" id="boost-pressure-unit" hidden>psi</span>
-                    <div class="scale" id="boost-pressure-scale" aria-hidden="true" hidden><span></span></div>
+                    <div class="needle" id="boost-pressure-scale" aria-hidden="true" hidden><span></span></div>
+                    <div class="dial-limits" aria-hidden="true"><span>0</span><span>30</span></div>
                 </dd>
             </div>
             <div class="readout">
                 <dt>Engine torque</dt>
-                <dd>
+                <dd class="dial">
                     <span class="reading" id="engine-torque">Unavailable</span>
                     <span class="unit" id="engine-torque-unit" hidden>Nm</span>
-                    <div class="scale" id="engine-torque-scale" aria-hidden="true" hidden><span></span></div>
+                    <div class="needle" id="engine-torque-scale" aria-hidden="true" hidden><span></span></div>
+                    <div class="dial-limits" aria-hidden="true"><span>0</span><span>600</span></div>
                 </dd>
             </div>
         </dl>

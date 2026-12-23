@@ -9,6 +9,7 @@ STOCK_INDEX_SHA256 = "56204dc4ce5d2d56d9ac6343069089b1d496999096cb97cc4faeaa9a6c
 ASSETS = Path(__file__).resolve().parent
 STYLESHEET = "css/projection/a90-sidebar.css"
 SCRIPT = "js/hlf/projection/a90-sidebar.js"
+RUNTIME_FEED = "js/hlf/projection/a90-sidebar-feed.js"
 PERFORMANCE_MENU_CSS = "css/apps/a90-performance-menu.css"
 PERFORMANCE_MENU_JS = "js/hlf/apps/a90-performance-menu.js"
 PERFORMANCE_DIR = "html/apps/performance"
@@ -26,6 +27,8 @@ def main():
     parser.add_argument("output_dir", type=Path, help="directory for the offline overlay")
     parser.add_argument("--with-performance", action="store_true",
                         help="include the Performance view and its Car menu entry")
+    parser.add_argument("--with-runtime-sidebar", action="store_true",
+                        help="connect the sidebar to the local desktop status publisher")
     args = parser.parse_args()
 
     index = args.stock_index.read_bytes()
@@ -36,6 +39,9 @@ def main():
     styles = [STYLESHEET]
     scripts = [SCRIPT]
     assets = [(STYLESHEET, "a90-sidebar.css"), (SCRIPT, "a90-sidebar.js")]
+    if args.with_runtime_sidebar:
+        scripts.append(RUNTIME_FEED)
+        assets.append((RUNTIME_FEED, "a90-sidebar-feed.js"))
     if args.with_performance:
         styles.append(PERFORMANCE_MENU_CSS)
         scripts.append(PERFORMANCE_MENU_JS)

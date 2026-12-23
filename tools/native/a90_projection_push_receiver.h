@@ -19,10 +19,22 @@ static inline int a90_push_receiver_step(A90ProjectionDesktop *s,
         return 0;
     if (n==A90_SELECTION_SIZE) {
         uint32_t id; unsigned profile;
+        if (a90_frame_notice_decode(buf,(size_t)n,&id)) {
+            *result = s->events.session.wide ? A90_ILM_WIDE : A90_ILM_FACTORY;
+            const uint64_t selection = (uint64_t)id * 2;
+            if (!s->pending.request && !s->deadline.request &&
+                s->events.session.active && s->events.session.profile == 2 &&
+                selection == s->events.session.selection) {
+                s->decoded_selection = selection;
+                s->decoded_at_ms = now;
+            }
+            return 1;
+        }
         if (!budget || s->pending.request || s->deadline.request ||
             !s->events.session.active ||
             !a90_selection_decode(buf,(size_t)n,&id,&profile) ||
             id<=s->next_request) goto fail;
+        s->decoded_selection=0;
         /* Restore old geometry before accepting evidence for new selection. */
         *result=a90_events_ack(&s->events,s->events.lifetime,(uint64_t)id*2-1,0);
         if (*result!=A90_ILM_FACTORY) goto fail;

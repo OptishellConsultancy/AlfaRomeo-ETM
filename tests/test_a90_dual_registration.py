@@ -13,10 +13,10 @@ from unicorn.arm_const import (
     UC_ARM_REG_R4, UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_PC,
 )
 from tools.patching.build_adaptive_aap import (
-    BASE, ORIGINAL_SHA256, PROFILE, PROFILE_SITE, GETENV, SYSCALL, branch,
+    ORIGINAL_SHA256, PROFILE, PROFILE_SITE, GETENV, SYSCALL,
 )
 from tools.patching.build_aap_selection_probe import resolver
-from tools.qualification.a90_dual_registration import registration
+from tools.patching.build_a90_aap_gate import CONTROL_PLT, build, restore
 
 CODE, DATA, STACK = 0x500000, 0x600000, 0x700000
 SINK, PARENT, CALLBACK, VECTOR = DATA, DATA+0x100, DATA+0x200, DATA+0x300
@@ -33,9 +33,10 @@ class RegistrationTests(unittest.TestCase):
             raise ValueError('wrong stock AAP')
 
     def exercise(self, panel=(1280,480), *, env=False, open_error=False,
-                 ioctl_error=False, stock=False, growth=False):
+                 ioctl_error=False, stock=False, growth=False, desktop_ready=True):
         uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
-        elf = ELFFile(io.BytesIO(self.stock))
+        image = self.stock if stock else build(self.stock, dual_profile=True)
+        elf = ELFFile(io.BytesIO(image))
         loads = [p for p in elf.iter_segments() if p['p_type']=='PT_LOAD']
         lo = min(p['p_vaddr'] for p in loads)&~0xfff
         hi = (max(p['p_vaddr']+p['p_memsz'] for p in loads)+0xfff)&~0xfff
@@ -53,19 +54,14 @@ class RegistrationTests(unittest.TestCase):
         def ret(value):
             uc.reg_write(UC_ARM_REG_R0,value&0xffffffff)
             uc.reg_write(UC_ARM_REG_PC,uc.reg_read(UC_ARM_REG_LR))
-        uc.mem_write(CODE,registration(CODE))
         uc.mem_write(LOOKUP,resolver(LOOKUP))
-        # Redirect only the private emulator memory; no candidate is written.
-        self.assertEqual(read(PROFILE_SITE),branch(PROFILE_SITE,PROFILE,True))
-        if not stock:
-            write(PROFILE_SITE,branch(PROFILE_SITE,CODE,True))
         for addr,val in ((PARENT+8,SINK),(PARENT+24,1),(CALLBACK+4,PARENT),
                          (SINK+0x38,0 if growth else VECTOR),
                          (SINK+0x3c,0 if growth else VECTOR),
                          (SINK+0x40,0 if growth else VECTOR+16)):
             write(addr,val)
         uc.mem_write(DATA+0x800,b'/dev/customfb\0')
-        calls, syscalls, allocations, freed = [], [], [], []
+        calls, syscalls, allocations, freed, probes = [], [], [], [], []
         initial_sp = STACK+0x800
         def hook(u,address,size,data):
             r0,r1,r2,r3 = regs()
@@ -89,6 +85,10 @@ class RegistrationTests(unittest.TestCase):
                     self.assertEqual(r1,7);ret(0)
                 else:
                     self.fail('unexpected syscall')
+            elif address == CONTROL_PLT:
+                self.assertEqual(r0, 6)
+                probes.append(r0)
+                ret(int(desktop_ready))
             elif address == PROFILE:
                 self.assertEqual(sp%8,0)
                 calls.append(regs()+tuple(read(sp+x) for x in (0,4,8,12)))
@@ -117,7 +117,9 @@ class RegistrationTests(unittest.TestCase):
         small = (SINK,1,1,0,0,160,0,10000)
         wide = (SINK,2,1,0,240,174,0,10000)
         self.assertEqual(tuple(read(initial_sp+x) for x in (0,4,8,12)),small[4:])
-        expected = [wide,small] if panel==(1280,480) and not (stock or open_error or ioctl_error) else [small]
+        wide_panel = panel == (1280,480) and not (stock or open_error or ioctl_error)
+        self.assertEqual(probes, [6] if wide_panel else [])
+        expected = [wide,small] if wide_panel and desktop_ready else [small]
         self.assertEqual(calls,expected)
         vector = read(SINK+0x38)
         self.assertEqual(read(SINK+0x3c),vector+8*len(expected))
@@ -148,8 +150,20 @@ class RegistrationTests(unittest.TestCase):
     def test_stock_control(self):
         self.exercise(stock=True)
 
+    def test_dual_profile_candidate_roundtrip(self):
+        candidate = build(self.stock, dual_profile=True)
+        self.assertEqual(restore(candidate, self.stock, dual_profile=True), self.stock)
+        elf = ELFFile(io.BytesIO(candidate))
+        paths = [tag.runpath for tag in elf.get_section_by_name(".dynamic").iter_tags("DT_RUNPATH")]
+        self.assertEqual(paths, ["/opt/media/lib"])
+        with self.assertRaises(ValueError):
+            restore(candidate, self.stock)
+
     def test_wide_then_small_with_actual_vector(self):
         self.exercise()
+
+    def test_wide_panel_without_desktop_offers_stock_only(self):
+        self.exercise(desktop_ready=False)
 
     def test_actual_empty_vector_growth(self):
         self.exercise(growth=True)

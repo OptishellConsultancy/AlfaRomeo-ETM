@@ -1,5 +1,9 @@
 # Giorgio ETM — Fullscreen & Performance Edition
 
+![Packaged A90 Technical Dials at 1280×480. Oil pressure, boost and torque all show Unavailable.](docs/images/a90-technical-dials-idle.png)
+
+*Technical Dials from `CUSTOM.bin`, rendered in QtWebKit at 1280×480 with no vehicle connected. A fullscreen Android Auto capture requires an A90 session with a real phone.*
+
 Firmware development for the A90 infotainment unit in a 2018 Alfa Romeo Giulia with an 8.8-inch, 1280×480 display and rotary controller. The project targets native fullscreen Android Auto through the ETM’s own HMI and native Performance Pages backed by vehicle telemetry.
 
 The factory baseline is `090.000.061`. [`090.128.001`](docs/Custom_Release.md) is the planned release identifier. Development is currently offline. Vehicle deployment and qualification are pending.
@@ -10,14 +14,16 @@ The current builder packages the desktop-only `liba90_fullscreen.so.1`, a launch
 
 ## Offline development
 
-- **Android Auto.** The GStreamer test crops a synthetic 1280×720 frame to 1280×480, exercises the 800×480 fallback, and verifies restoration of factory geometry on disconnect. The packaged overlay still needs the native fullscreen state publisher and factory decoded-frame callbacks. Phone projection on the A90 remains unverified. [Software projection test](tests/a90_software_image/a90_software_projection.c) · [A90 fullscreen plan](docs/A90_Fullscreen_Plan.md)
-- **Performance Pages.** The packaged view shows **Unavailable** until a verified data source provides valid oil pressure, boost and torque. The Car menu route and Back were checked in a browser with the factory PageManager. A 2.0 GME decoder can replay diagnostic captures offline. Live acquisition and target validation are pending. [Source view](tools/hmi/performance.html) · [Performance Pages roadmap](docs/ROADMAP.md#performance-pages-work)
+- **Android Auto.** The projection bench build opens a local worker connection and checks desktop readiness before advertising wide. The desktop owner checks the acknowledged profile, decoded margins, and ILM surface size before applying the 1280×480 crop, then publishes the confirmed state to the sidebar. Offline tests cover reconnect, 800×480 fallback, geometry restoration, and QtWebKit sidebar behavior. Actual phone and head unit display behavior still need A90 qualification. [Software projection test](tests/a90_software_image/a90_software_projection.c) · [A90 feature completion plan](docs/A90_Feature_Completion.md)
+- **Performance Pages.** The bench build includes the Technical Dials view and a publisher that accepts correlated 2.0 GME diagnostic responses. The page shows **Unavailable** for readings without a valid, fresh sample. A verified A90 acquisition source and live comparison against vehicle readings are pending. [Source view](tools/hmi/performance.html) · [Performance Pages plan](docs/A90_Feature_Completion.md#gen-3-technical-dials-on-a90)
 
 ## Offline build
 
 The FFC repack pipeline produces a development candidate and verifies its segment checksums and hashes. Vehicle installation via USB requires OEM-signed firmware. Use generated test keys for offline validation and keep stock firmware, build outputs and keys out of Git. [Offline workflow](docs/Offline_Build_And_Verification_Workflow.md) · [Deployment integrity](docs/A90_Deployment_Integrity_Analysis.md)
 
 On Windows, open `build.bat` to launch the WSL build GUI. Select the stock firmware, its manifest and the companion library. Choose **Build** or **Build + Sign** for optional test signing.
+
+Supply the extracted A90 runtime root in **A90 runtime root (optional projection bench)** to include the Android Auto worker in both application partitions. This candidate is for offline qualification. [Build instructions and feature completion plan](docs/A90_Feature_Completion.md)
 
 From the repository root in WSL or Linux:
 
@@ -43,6 +49,13 @@ HMI payload against the manifest and extracts the packaged HTML5 assets. The
 preview lets you feed and pause mock Performance readings, switch projection
 sizes and exercise the Android Auto sidebar during interruptions. It uses a
 test pattern for phone video and runs without the native ETM services.
+
+To reproduce the README image in WSL or Linux with PyQt5 QtWebKit installed, render the packaged view directly:
+
+```bash
+QT_QPA_PLATFORM=offscreen python3 tools/verification/capture_a90_performance.py \
+  out/CUSTOM.bin out/CUSTOM_FFC.xml build/a90-technical-dials-idle.png
+```
 
 ## Verification
 

@@ -121,3 +121,59 @@ assert.equal(hidden(), false);
 send(1, NaN);
 assert.equal(hidden(), false);
 assert.deepEqual([...elements.androidautoRightPlaceholder.classes], ["factory"]);
+
+const requests = [];
+let now = 1000;
+window.XMLHttpRequest = function () {
+    requests.push(this);
+    this.open = (method, url, async) => {
+        assert.equal(method, "GET");
+        assert.match(url, /^file:\/\/\/var\/volatile\/tmp\/a90-projection-status\/wide\?/);
+        assert.equal(async, true);
+    };
+    this.send = () => {};
+    this.abort = () => { this.aborted = true; };
+    this.reply = (value, status = 0) => {
+        this.responseText = value;
+        this.status = status;
+        this.readyState = 4;
+        this.onreadystatechange();
+    };
+};
+const feed = path.join(__dirname, "../tools/hmi/a90-sidebar-feed.js");
+vm.runInNewContext(fs.readFileSync(feed, "utf8"), {
+    window, document, Date: { now: () => now }
+});
+const nextPoll = () => {
+    const poll = [...timers.values()].find(timer => timer.delay === 250);
+    assert.ok(poll);
+    poll.callback();
+    return requests.at(-1);
+};
+requests.at(-1).reply("999\n");
+assert.equal(hidden(), false, "the marker predates the current foreground epoch");
+now = 1250;
+nextPoll().reply("1210\n");
+assert.equal(hidden(), true, "a fresh marker hides the sidebar");
+now = 1500;
+nextPoll().reply("1210\n");
+assert.equal(hidden(), true);
+assert.ok([...timers.values()].some(timer => timer.delay === 310));
+now = 1750;
+nextPoll().reply("", 404);
+assert.equal(hidden(), false, "deleting the marker restores the sidebar");
+
+now = 2000;
+const underway = nextPoll();
+desktop.rvcActive = true;
+fire("rvcShown");
+handlers.get("rvcShown.a90SidebarFeed")();
+assert.equal(underway.aborted, true);
+underway.reply("2000\n");
+assert.equal(hidden(), false, "an old reply cannot override a camera event");
+desktop.rvcActive = false;
+fire("rvcHidden");
+handlers.get("rvcHidden.a90SidebarFeed")();
+now = 2700;
+nextPoll().reply("2000\n");
+assert.equal(hidden(), false, "an expired marker remains harmless");

@@ -11,21 +11,26 @@
 #include "a90_projection_wire.h"
 #include "a90_projection_ack.h"
 
-static inline int a90_ipc_peer(int fd, pid_t pid, uid_t uid)
+static inline int a90_ipc_credentials(int fd, struct ucred *cred)
 {
-    struct ucred cred;
-    socklen_t n = sizeof cred;
+    socklen_t n = sizeof *cred;
     int type;
     socklen_t t = sizeof type;
     struct sockaddr_storage addr;
     socklen_t a = sizeof addr;
-    return pid > 0 &&
-        getsockopt(fd,SOL_SOCKET,SO_TYPE,&type,&t)==0 &&
+    return getsockopt(fd,SOL_SOCKET,SO_TYPE,&type,&t)==0 &&
         type==SOCK_SEQPACKET &&
         getsockname(fd,(struct sockaddr *)&addr,&a)==0 &&
         addr.ss_family==AF_UNIX &&
-        getsockopt(fd,SOL_SOCKET,SO_PEERCRED,&cred,&n)==0 &&
-        n==sizeof cred && cred.pid==pid && cred.uid==uid;
+        getsockopt(fd,SOL_SOCKET,SO_PEERCRED,cred,&n)==0 &&
+        n==sizeof *cred && cred->pid > 0;
+}
+
+static inline int a90_ipc_peer(int fd, pid_t pid, uid_t uid)
+{
+    struct ucred cred;
+    return pid > 0 && a90_ipc_credentials(fd, &cred) &&
+        cred.pid == pid && cred.uid == uid;
 }
 
 static inline A90IlmResult a90_ipc_disconnect(A90IlmEvents *e,

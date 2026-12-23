@@ -19,6 +19,7 @@ die() { echo "ERROR: $*" >&2; exit 1; }
 STOCK_BIN="${STOCK_BIN:?set STOCK_BIN to the stock .bin}"
 MANIFEST="${MANIFEST:?set MANIFEST to the stock FFC .xml}"
 COMPANION="${COMPANION:?set COMPANION to liba90_fullscreen.so.1}"
+A90_RUNTIME_ROOT="${A90_RUNTIME_ROOT:-}"
 OUT_DIR="${OUT_DIR:-./out}"
 WORK="${WORK:-$OUT_DIR/work}"
 
@@ -60,14 +61,27 @@ HMI_HTML=/data/HTML5
 overlay_work="$(mktemp -d "$WORK/a90-hmi.XXXXXX")"
 trap 'rm -rf -- "$overlay_work"' EXIT
 debugfs -R "dump $HMI_HTML/index.html \"$overlay_work/stock-index.html\"" "$WORK/hmi.ext4" 2>/dev/null
+projection_runtime=0
+hmi_flags=(--with-performance)
+if [[ -n "$A90_RUNTIME_ROOT" ]]; then
+    projection_runtime=1
+    hmi_flags+=(--with-runtime-sidebar)
+    native_tools="${TOOLS%/*}/native"
+    telemetry="$overlay_work/a90_gme_telemetry"
+    python3 -m ziglang cc -target arm-linux-gnueabihf.2.23 -mcpu=cortex_a9 \
+      -std=c11 -O2 -Wall -Wextra -Werror -I"$native_tools" -o "$telemetry" \
+      "${TOOLS%/*}/verification/a90_gme_replay.c" \
+      "$native_tools/a90_gme_performance.c" "$native_tools/a90_sidebar_status.c"
+fi
 python3 "$HMI_TOOLS/stage_a90_sidebar.py" "$overlay_work/stock-index.html" \
-  "$overlay_work/overlay" --with-performance
+  "$overlay_work/overlay" "${hmi_flags[@]}"
 
 cat > "$WORK/wrapper.sh" <<EOF
 #!/bin/sh
 # Fullscreen companion wrapper. Preloads the companion, then execs the
 # unchanged OEM binary so /proc/self/exe keeps the pinned identity hash.
 export LD_PRELOAD=$PRELOAD_PATH
+export A90_PROJECTION_RUNTIME=$projection_runtime
 exec $REAL_ONDEV "\$@"
 EOF
 cat > "$overlay_work/install.txt" <<EOF
@@ -88,6 +102,14 @@ sif $HMI_HTML/html/apps/performance gid $FGID
 EOF
 
 mapfile -d '' -t hmi_assets < <(cd "$overlay_work/overlay" && find . -type f -print0 | sort -z)
+if [[ "$projection_runtime" == 1 ]]; then
+    cat >> "$overlay_work/install.txt" <<EOF
+write "$telemetry" /bin/a90_gme_telemetry
+sif /bin/a90_gme_telemetry mode 0100755
+sif /bin/a90_gme_telemetry uid $FUID
+sif /bin/a90_gme_telemetry gid $FGID
+EOF
+fi
 for asset in "${hmi_assets[@]}"; do
     relative="${asset#./}"
     destination="$HMI_HTML/$relative"
@@ -102,6 +124,10 @@ debugfs -w -f "$overlay_work/install.txt" "$WORK/hmi.ext4" >/dev/null 2>"$overla
 debugfs -f "$overlay_work/readback.txt" "$WORK/hmi.ext4" >/dev/null 2>"$overlay_work/readback.log"
 diff -qr "$overlay_work/overlay" "$overlay_work/readback" ||
     die "HMI asset readback mismatch in $WORK/hmi.ext4"
+if [[ "$projection_runtime" == 1 ]]; then
+    debugfs -R "dump /bin/a90_gme_telemetry \"$overlay_work/telemetry.readback\"" "$WORK/hmi.ext4" 2>/dev/null
+    cmp -s "$telemetry" "$overlay_work/telemetry.readback" || die "Performance publisher readback mismatch"
+fi
 e2fsck -fn "$WORK/hmi.ext4" >/dev/null 2>&1 || die "fsck failed on edited image"
 echo "    ${TARGET_BIN}.real sha256: $(debugfs -R "dump ${TARGET_BIN}.real $WORK/_r" "$WORK/hmi.ext4" 2>/dev/null; sha256sum "$WORK/_r" | cut -c1-16)… (guard-pinned, must be unchanged)"
 rm -f "$WORK/_r"
@@ -112,10 +138,23 @@ printf '\xff' | dd of="$WORK/hmi_edit.gz" bs=1 seek=9 count=1 conv=notrunc statu
 gzip -dc "$WORK/hmi_edit.gz" | cmp -s - "$WORK/hmi.ext4" || die "re-gzip round-trip mismatch"
 echo "    new payload bytes: $(stat -c%s "$WORK/hmi_edit.gz")  (delta $(( $(stat -c%s "$WORK/hmi_edit.gz") - (SRC_END - SRC_START + 1) )))"
 
+replacements=(--replace "$HMI_BLOCK:$HMI_SEG:$WORK/hmi_edit.gz")
+if [[ -n "$A90_RUNTIME_ROOT" ]]; then
+    echo "==> Build offline Android Auto worker and stage both A90 app partitions"
+    PYTHONPATH="${TOOLS%/*/*}${PYTHONPATH:+:$PYTHONPATH}" \
+      python3 -m tools.packaging.stage_a90_projection "$STOCK_BIN" "$MANIFEST" \
+        "$A90_RUNTIME_ROOT" "$overlay_work"
+    for block in swfl_0000225d swfl_0000225e; do
+        segment="${block}_1EA00000"
+        replacements+=(--replace "$block:$segment:$overlay_work/$segment.gz")
+    done
+    echo "    Offline bench image. Factory startup and sidebar delivery need A90 qualification. Live telemetry is pending."
+fi
+
 echo "==> 5/6 repack container (retile + recompute CRC-16 / block-SHA / digest)"
 python3 "$TOOLS/ffc_repack.py" "$MANIFEST" "$STOCK_BIN" \
   "$OUT_DIR/CUSTOM.bin" "$OUT_DIR/CUSTOM_FFC.xml" \
-  --replace "$HMI_BLOCK:$HMI_SEG:$WORK/hmi_edit.gz" | sed 's/^/    /'
+  "${replacements[@]}" | sed 's/^/    /'
 
 echo "==> 6/6 verify integrity layers 1-5"
 python3 "$TOOLS/ffc_container.py" verify "$OUT_DIR/CUSTOM_FFC.xml" "$OUT_DIR/CUSTOM.bin" | sed 's/^/    /'

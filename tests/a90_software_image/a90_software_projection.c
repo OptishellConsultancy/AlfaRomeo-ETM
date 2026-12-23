@@ -7,6 +7,7 @@
 #include <gst/video/video.h>
 
 #include "a90_ilm_abi.h"
+#include "a90_decoded_buffer.h"
 #include "a90_projection_push.h"
 #include "a90_projection_desktop_owner.c"
 
@@ -73,7 +74,21 @@ int ilm_commitChanges(void)
     return 0;
 }
 
-static GstSample *run_pipeline(const char *description, GstCaps *caps, GstBuffer *input)
+static uint32_t begin_frame(void *sink)
+{
+    const int *seen = g_object_get_data(sink, "wide-margin-seen");
+    return *seen ? 0 : 1;
+}
+
+static void finish_frame(void *sink, uint32_t selection)
+{
+    int *seen = g_object_get_data(sink, "wide-margin-seen");
+    assert(selection == 1);
+    *seen = 1;
+}
+
+static GstSample *run_pipeline(const char *description, GstCaps *caps, GstBuffer *input,
+                               int *wide_margin_seen)
 {
     GError *error = NULL;
     GstElement *pipeline = gst_parse_launch(description, &error);
@@ -82,6 +97,10 @@ static GstSample *run_pipeline(const char *description, GstCaps *caps, GstBuffer
     GstElement *source = gst_bin_get_by_name(GST_BIN(pipeline), "input");
     GstElement *sink = gst_bin_get_by_name(GST_BIN(pipeline), "output");
     assert(source && sink);
+    if (wide_margin_seen) {
+        g_object_set_data(G_OBJECT(sink), "wide-margin-seen", wide_margin_seen);
+        assert(a90_watch_decoded_sink(sink, begin_frame, finish_frame));
+    }
     gst_app_src_set_caps(GST_APP_SRC(source), caps);
     assert(gst_element_set_state(pipeline, GST_STATE_PLAYING) != GST_STATE_CHANGE_FAILURE);
     assert(gst_app_src_push_buffer(GST_APP_SRC(source), gst_buffer_ref(input)) == GST_FLOW_OK);
@@ -123,10 +142,12 @@ static GstSample *decode_pattern(unsigned width, unsigned height, unsigned margi
     GST_BUFFER_PTS(buffer) = 0;
     GST_BUFFER_DURATION(buffer) = GST_SECOND / 30;
     GstCaps *caps = gst_video_info_to_caps(&info);
+    int wide_margin_seen = 0;
     GstSample *decoded = run_pipeline(
         "appsrc name=input format=time ! x264enc pass=quant quantizer=0 tune=zerolatency "
         "! h264parse ! avdec_h264 ! video/x-raw,format=I420 "
-        "! appsink name=output sync=false", caps, buffer);
+        "! appsink name=output sync=false", caps, buffer, &wide_margin_seen);
+    assert(wide_margin_seen == (width == 1280 && height == 720 && margin == 120));
     gst_caps_unref(caps);
     gst_buffer_unref(buffer);
     return decoded;
@@ -180,7 +201,7 @@ static void render_and_check(GstSample *decoded, unsigned width, unsigned top)
     GstBuffer *render_input = gst_buffer_copy(gst_sample_get_buffer(decoded));
     GST_BUFFER_PTS(render_input) = 0;
     GST_BUFFER_DTS(render_input) = GST_CLOCK_TIME_NONE;
-    GstSample *rendered = run_pipeline(pipeline, gst_sample_get_caps(decoded), render_input);
+    GstSample *rendered = run_pipeline(pipeline, gst_sample_get_caps(decoded), render_input, NULL);
     gst_buffer_unref(render_input);
     g_free(pipeline);
     map_sample(rendered, &output);
@@ -232,11 +253,19 @@ int main(int argc, char **argv)
     uint64_t wide_selection = a90_owner_selection_token();
     assert(a90_owner_sidebar_policy(1, wide_selection, 1, 0) == A90_SIDEBAR_FACTORY);
     GstSample *wrong = decode_pattern(1280, 720, 128);
+    assert(!a90_decoded_buffer_has_wide_margins(gst_sample_get_caps(wrong),
+                                               gst_sample_get_buffer(wrong)));
     assert(observe(1, wrong) == A90_ILM_REJECTED && commits == 0);
     assert(a90_owner_sidebar_policy(1, wide_selection, 1, 0) == A90_SIDEBAR_FACTORY);
     gst_sample_unref(wrong);
     g_print("PASS wrong margin rejected without a geometry commit\n");
     GstSample *wide = decode_pattern(1280, 720, 120);
+    assert(a90_decoded_buffer_has_wide_margins(gst_sample_get_caps(wide),
+                                              gst_sample_get_buffer(wide)));
+    GstBuffer *cropped = gst_buffer_copy(gst_sample_get_buffer(wide));
+    assert(gst_buffer_add_video_crop_meta(cropped));
+    assert(!a90_decoded_buffer_has_wide_margins(gst_sample_get_caps(wide), cropped));
+    gst_buffer_unref(cropped);
     assert(observe(1, wide) == A90_ILM_WIDE && commits == 1);
     render_and_check(wide, 1280, 120);
     assert(a90_owner_sidebar_policy(1, wide_selection, 1, 0) ==

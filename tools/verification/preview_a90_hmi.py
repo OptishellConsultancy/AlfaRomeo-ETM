@@ -63,17 +63,17 @@ def extract_hmi(firmware, manifest, image):
     return digest.hexdigest()
 
 
-def read_assets(image, directory):
+def read_assets(image, directory, names=FILES):
     commands = directory / "extract.txt"
-    commands.write_text("".join(f'dump {HMI}/{path} "{directory / name}"\n'
-                                for name, path in FILES.items()), encoding="utf-8")
+    commands.write_text("".join(f'dump {HMI}/{FILES[name]} "{directory / name}"\n'
+                                for name in names), encoding="utf-8")
     subprocess.run(["debugfs", "-f", str(commands), str(image)],
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
     assets = {}
-    for name, path in FILES.items():
+    for name in names:
         source = directory / name
         if not source.is_file() or not source.stat().st_size:
-            raise ValueError(f"candidate has no {HMI}/{path}")
+            raise ValueError(f"candidate has no {HMI}/{FILES[name]}")
         assets[name] = source.read_bytes()
     return assets
 

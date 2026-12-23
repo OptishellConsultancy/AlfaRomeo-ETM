@@ -36,4 +36,17 @@ static inline int a90_selection_send(int fd,pid_t pid,uid_t uid,
         a90_ipc_peer(fd,pid,uid) &&
         send(fd,b,sizeof b,MSG_DONTWAIT|MSG_NOSIGNAL)==(ssize_t)sizeof b;
 }
+
+/* Positive observation from the registered streaming worker. It is scoped
+ * to the worker's current selection and carries no frame pixels. */
+static inline int a90_frame_notice_decode(uint8_t *packet, size_t length, uint32_t *id)
+{
+    if (!packet || length != A90_SELECTION_SIZE || packet[2] != 'F')
+        return 0;
+    packet[2] = 'S';
+    unsigned profile;
+    int ok = a90_selection_decode(packet, length, id, &profile) && profile == 2;
+    packet[2] = 'F';
+    return ok;
+}
 #endif

@@ -19,7 +19,8 @@ The output is therefore an UNAUTHENTICATED CANDIDATE: internally consistent for
 integrity layers 1-5, with the signature step left as a labelled placeholder. It
 is NOT an installable release and must never be presented as one.
 
-Target (flash) addresses are never changed; only source (file) layout moves.
+Target start addresses stay fixed. A resized uncompressed payload updates
+its target end address and must fit before the next segment in that block.
 """
 from __future__ import annotations
 
@@ -32,7 +33,10 @@ from pathlib import Path
 
 from lxml import etree
 
-import ffc_container as ffc
+if __package__:
+    from . import ffc_container as ffc
+else:
+    import ffc_container as ffc
 
 DS = "{http://www.w3.org/2000/09/xmldsig#}"
 
@@ -62,43 +66,78 @@ class Replacement:
 def repack(manifest_path: Path, bin_path: Path, replacements: list[Replacement],
            out_bin: Path, out_manifest: Path) -> dict:
     container = ffc.parse_manifest(manifest_path)
-    orig = bin_path.read_bytes()
+    original_size = bin_path.stat().st_size
+    if bin_path.resolve() == out_bin.resolve() or manifest_path.resolve() == out_manifest.resolve():
+        raise ValueError("repack outputs must be separate from the stock inputs")
 
-    # Index replacements by (block_id, segment short name).
     repl = {(r.block_id, r.segment_short_name): r.new_bytes for r in replacements}
+    owners = {s.short_name: b.block_id for b in container.blocks for s in b.segments}
+    if repl.keys() - {(block, segment) for segment, block in owners.items()}:
+        raise ValueError("replacement segment is absent from the manifest")
+    if any(not data for data in repl.values()):
+        raise ValueError("replacement segments cannot be empty")
+    target_ends = {}
+    for block in container.blocks:
+        address_order = sorted(block.segments, key=lambda segment: segment.target_start)
+        for index, segment in enumerate(address_order):
+            key = (block.block_id, segment.short_name)
+            if key not in repl or len(repl[key]) == segment.length:
+                continue
+            if ((segment.compression or "").upper() != "NONE" or
+                    segment.target_end - segment.target_start + 1 != segment.length):
+                raise ValueError(f"cannot resize target range for {segment.short_name}")
+            target_end = segment.target_start + len(repl[key]) - 1
+            if target_end < segment.target_start or (index + 1 < len(address_order) and
+                    target_end >= address_order[index + 1].target_start):
+                raise ValueError(f"replacement exceeds target range for {segment.short_name}")
+            target_ends[key] = target_end
 
-    # Walk segments in source order, build the new image, and record new source
-    # offsets for every segment so we can rewrite the manifest.
-    segs = container.segments_in_order()
-    new_image = bytearray()
+    # Stream the stock image with bounded reads. Hash new bytes as they are
+    # written and record the offsets for the new manifest.
     new_off: dict[str, tuple[int, int]] = {}   # short_name -> (abs_start, abs_end)
-    for s in segs:
-        # which block owns this segment?
-        owner = next(b for b in container.blocks if s in b.segments)
-        key = (owner.block_id, s.short_name)
-        if key in repl:
-            data = repl[key]
-        else:
-            data = orig[s.source_start:s.source_end + 1]
-        start = len(new_image)
-        new_image += data
-        new_off[s.short_name] = (start, start + len(data) - 1)
-
-    out_bin.write_bytes(new_image)
-
-    # Recompute per-segment CRC-16/ARC and per-block SHA-256 over the NEW bytes.
     seg_crc: dict[str, int] = {}
-    block_fw: dict[str, str] = {}
-    for b in container.blocks:
-        h = hashlib.sha256()
-        for s in b.segments:
-            a, z = new_off[s.short_name]
-            chunk = bytes(new_image[a:z + 1])
-            seg_crc[s.short_name] = ffc.crc16_arc(chunk, 0)
-            h.update(chunk)
-        block_fw[b.block_id] = h.hexdigest()
-
-    whole = hashlib.sha256(new_image).hexdigest()
+    whole_hash = hashlib.sha256()
+    block_hashes = {b.block_id: hashlib.sha256() for b in container.blocks}
+    with bin_path.open("rb") as original, out_bin.open("wb") as rebuilt:
+        for segment in container.segments_in_order():
+            block_id = owners[segment.short_name]
+            replacement = repl.get((block_id, segment.short_name))
+            length = len(replacement) if replacement is not None else segment.length
+            start = rebuilt.tell()
+            original.seek(segment.source_start)
+            crc = 0
+            for offset in range(0, length, 4 << 20):
+                size = min(length - offset, 4 << 20)
+                chunk = (replacement[offset:offset + size] if replacement is not None
+                         else original.read(size))
+                if len(chunk) != size:
+                    raise ValueError(f"short read in stock segment {segment.short_name}")
+                rebuilt.write(chunk)
+                crc = ffc.crc16_arc(chunk, crc)
+                block_hashes[block_id].update(chunk)
+                whole_hash.update(chunk)
+            seg_crc[segment.short_name] = crc
+            new_off[segment.short_name] = (start, rebuilt.tell() - 1)
+        new_size = rebuilt.tell()
+    # Block checksums follow manifest order, which may differ from file order.
+    for block in container.blocks:
+        if block.segments == sorted(block.segments, key=lambda segment: segment.source_start):
+            continue
+        digest = hashlib.sha256()
+        with out_bin.open("rb") as rebuilt:
+            for segment in block.segments:
+                start, end = new_off[segment.short_name]
+                rebuilt.seek(start)
+                remaining = end - start + 1
+                while remaining:
+                    chunk = rebuilt.read(min(remaining, 4 << 20))
+                    if not chunk:
+                        raise ValueError(f"short read in rebuilt segment {segment.short_name}")
+                    digest.update(chunk)
+                    remaining -= len(chunk)
+        block_hashes[block.block_id] = digest
+    block_fw = {block: digest.hexdigest() for block, digest in block_hashes.items()}
+    whole = whole_hash.hexdigest()
 
     # ---- rewrite the manifest XML in place on a parsed tree ----
     tree = etree.parse(str(manifest_path),
@@ -119,6 +158,8 @@ def repack(manifest_path: Path, bin_path: Path, replacements: list[Replacement],
             a, z = new_off[sn]
             s_el.find("SOURCE-START-ADDRESS").text = _hx(a - new_block_abs)
             s_el.find("SOURCE-END-ADDRESS").text = _hx(z - new_block_abs)
+            if (bid, sn) in target_ends:
+                s_el.find("TARGET-END-ADDRESS").text = _hx(target_ends[bid, sn])
             s_el.find("CHECKSUM").text = format(seg_crc[sn], "04X")
         # block FW-CHECKSUM
         fw_el = b_el.find(".//FW-CHECKSUM")
@@ -148,9 +189,9 @@ def repack(manifest_path: Path, bin_path: Path, replacements: list[Replacement],
     return {
         "out_bin": str(out_bin),
         "out_manifest": str(out_manifest),
-        "orig_size": len(orig),
-        "new_size": len(new_image),
-        "delta": len(new_image) - len(orig),
+        "orig_size": original_size,
+        "new_size": new_size,
+        "delta": new_size - original_size,
         "container_digest": whole,
         "blocks": len(container.blocks),
         "segments_changed": [r.segment_short_name for r in replacements],

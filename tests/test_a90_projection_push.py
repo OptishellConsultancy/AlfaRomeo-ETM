@@ -13,6 +13,19 @@ class ProjectionPushTests(unittest.TestCase):
 #include "a90_projection_push_receiver.h"
 #include "a90_projection_desktop_owner.c"
 static int ends;
+static unsigned surface_height=480;
+int ilm_getScreenResolution(uint32_t id,uint32_t *width,uint32_t *height) {
+    assert(id==0);
+    *width=1280; *height=480;
+    return 0;
+}
+int ilm_getPropertiesOfSurface(uint32_t id,SurfaceProperties *surface) {
+    assert(id==30);
+    *surface=(SurfaceProperties){0};
+    surface->rectangles.original_size[0]=1280;
+    surface->rectangles.original_size[1]=surface_height;
+    return 0;
+}
 A90IlmResult a90_ilm_observe(A90IlmSession *s,uint64_t g,uint64_t q,const A90GeometryInput *input) {
     assert(s->generation==g && s->selection==q);
     return input->uncropped ? A90_ILM_WIDE : A90_ILM_FACTORY;
@@ -98,6 +111,20 @@ int main(void) {
     assert(a90_owner_observe_frame(1,selection,&input,pixels,sizeof pixels,1280,1)==A90_ILM_REJECTED);
     assert(a90_owner_observe_frame(2,selection,&input,NULL,0,1280,1)==A90_ILM_FACTORY);
     assert(a90_owner_observe_frame(2,selection,&input,pixels,sizeof pixels,1280,1)==A90_ILM_WIDE);
+    uint8_t packet[A90_SELECTION_SIZE];
+    assert(a90_selection_encode(packet,sizeof packet,1,2));
+    packet[2]='F';
+    assert(send(fd[1],packet,sizeof packet,0)==sizeof packet);
+    assert(a90_owner_dispatch(502,20,&r)==1 && owner.decoded_selection==selection);
+    surface_height=720;
+    assert(a90_owner_dispatch(503,20,&r)==1 && r==A90_ILM_WIDE);
+    assert(!owner.decoded_selection);
+    assert(a90_push_select(&p,2,2));
+    assert(a90_push_complete(&p,2,2,1));
+    assert(a90_owner_dispatch(504,20,&r)==1);
+    assert(a90_owner_dispatch(505,20,&r)==1);
+    assert(send(fd[1],packet,sizeof packet,0)==sizeof packet);
+    assert(a90_owner_dispatch(506,20,&r)==1 && !owner.decoded_selection);
     assert(a90_owner_surface_close(2)==A90_ILM_FACTORY);
     assert(a90_owner_observe_frame(2,selection,&input,pixels,sizeof pixels,1280,1)==A90_ILM_REJECTED);
     a90_push_revoke(&p);

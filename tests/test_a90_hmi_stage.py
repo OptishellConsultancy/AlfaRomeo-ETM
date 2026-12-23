@@ -22,7 +22,8 @@ class A90HmiStageTest(unittest.TestCase):
             original = Path(work) / "stock.html"
             original.write_bytes(stock)
             output = Path(work) / "overlay"
-            arguments = ["stage_a90_sidebar", str(original), str(output), "--with-performance"]
+            arguments = ["stage_a90_sidebar", str(original), str(output),
+                         "--with-performance", "--with-runtime-sidebar"]
             with redirect_stdout(io.StringIO()), patch.object(sys, "argv", arguments), patch.object(
                     stage_a90_sidebar, "STOCK_INDEX_SHA256", hashlib.sha256(stock).hexdigest()):
                 stage_a90_sidebar.main()
@@ -34,6 +35,8 @@ class A90HmiStageTest(unittest.TestCase):
             self.assertIn(b'moveTo="a90PerformancePage"', index)
             self.assertIn(b'id="a90PerformancePage" class="emptyTemplate" parent="appsMain"', index)
             self.assertIn(b'data-src="html/apps/performance/performance.html"', index)
+            self.assertLess(index.index(stage_a90_sidebar.SCRIPT.encode()),
+                            index.index(stage_a90_sidebar.RUNTIME_FEED.encode()))
             for relative, source in (
                 ("html/apps/performance/performance.html", "performance.html"),
                 ("html/apps/performance/performance.js", "performance.js"),
@@ -41,6 +44,7 @@ class A90HmiStageTest(unittest.TestCase):
                 (stage_a90_sidebar.PERFORMANCE_MENU_JS, "a90-performance-menu.js"),
                 (stage_a90_sidebar.PERFORMANCE_MENU_CSS, "a90-performance-menu.css"),
                 (stage_a90_sidebar.SCRIPT, "a90-sidebar.js"),
+                (stage_a90_sidebar.RUNTIME_FEED, "a90-sidebar-feed.js"),
                 (stage_a90_sidebar.STYLESHEET, "a90-sidebar.css"),
             ):
                 self.assertEqual((output / relative).read_bytes(),

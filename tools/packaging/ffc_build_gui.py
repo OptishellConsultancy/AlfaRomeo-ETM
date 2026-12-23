@@ -38,7 +38,7 @@ class App:
         self.root = root
         root.title("Custom FFC builder — offline / test-key only")
         self.vars = {k: tk.StringVar() for k in
-                     ("stock", "manifest", "companion", "outdir", "key")}
+                     ("stock", "manifest", "companion", "runtime_root", "outdir", "key")}
         self.vars["outdir"].set(str(Path.cwd() / "out"))
         self.q: queue.Queue[str] = queue.Queue()
         self._guess_defaults()
@@ -53,6 +53,7 @@ class App:
         rows = [("Stock firmware (.bin)", "stock", False),
                 ("Manifest (ETM_FFC.xml)", "manifest", False),
                 ("Companion (liba90_fullscreen.so.1)", "companion", False),
+                ("A90 runtime root (optional projection bench)", "runtime_root", True),
                 ("Output folder", "outdir", True),
                 ("RSA key (optional; blank = generate test key)", "key", False)]
         for i, (label, key, isdir) in enumerate(rows, start=1):
@@ -64,7 +65,7 @@ class App:
                 row=i, column=2)
         frm.columnconfigure(1, weight=1)
 
-        btns = ttk.Frame(frm); btns.grid(row=6, column=0, columnspan=3,
+        btns = ttk.Frame(frm); btns.grid(row=7, column=0, columnspan=3,
                                          sticky="w", pady=8)
         self.b_build = ttk.Button(btns, text="Build", command=self._build)
         self.b_build.grid(row=0, column=0, padx=(0, 6))
@@ -74,10 +75,10 @@ class App:
 
         self.log = tk.Text(frm, height=20, width=80, wrap="none",
                            font=("monospace", 9))
-        self.log.grid(row=7, column=0, columnspan=3, sticky="nsew")
-        frm.rowconfigure(7, weight=1)
+        self.log.grid(row=8, column=0, columnspan=3, sticky="nsew")
+        frm.rowconfigure(8, weight=1)
         sb = ttk.Scrollbar(frm, command=self.log.yview)
-        sb.grid(row=7, column=3, sticky="ns"); self.log["yscrollcommand"] = sb.set
+        sb.grid(row=8, column=3, sticky="ns"); self.log["yscrollcommand"] = sb.set
 
         root.after(100, self._drain)
 
@@ -118,6 +119,7 @@ class App:
         stock = self.vars["stock"].get().strip()
         manifest = self.vars["manifest"].get().strip()
         companion = self.vars["companion"].get().strip()
+        runtime_root = self.vars["runtime_root"].get().strip()
         outdir = self.vars["outdir"].get().strip() or "out"
         key = self.vars["key"].get().strip()
         if not (stock and manifest and companion):
@@ -129,7 +131,8 @@ class App:
         def run():
             try:
                 env = dict(os.environ, STOCK_BIN=stock, MANIFEST=manifest,
-                           COMPANION=companion, OUT_DIR=outdir)
+                           COMPANION=companion, OUT_DIR=outdir,
+                           A90_RUNTIME_ROOT=runtime_root)
                 self._stream(["bash", str(BUILD_SH)], env)
                 if sign:
                     signed = str(Path(outdir) / "CUSTOM_FFC.signed.xml")
@@ -156,6 +159,8 @@ class App:
             self._emit(line)
         rc = proc.wait()
         self._emit(f"[exit {rc}]\n")
+        if rc:
+            raise subprocess.CalledProcessError(rc, cmd)
 
     def _reenable(self):
         self.b_build["state"] = self.b_sign["state"] = "normal"

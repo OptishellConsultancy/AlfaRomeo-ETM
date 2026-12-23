@@ -7,6 +7,7 @@
 #
 # Usage:
 #   make build   STOCK_BIN=/path/stock.bin MANIFEST=/path/ETM_FFC.xml COMPANION=/path/liba90_fullscreen.so.1
+#                Add A90_RUNTIME_ROOT=/path/to/extracted/ev_fs for the offline projection bench image.
 #   make sign                       # signs OUT_DIR/CUSTOM_FFC.xml with a generated TEST key
 #   make sign    KEY=/path/key.pem  # ...or with a key you supply (test key)
 #   make all     STOCK_BIN=... MANIFEST=... COMPANION=...
@@ -28,7 +29,7 @@ KEY           ?=
 .PHONY: deps build sign all verify gui clean help
 
 help:
-	@sed -n '2,15p' $(lastword $(MAKEFILE_LIST))
+	@sed -n '2,16p' $(lastword $(MAKEFILE_LIST))
 
 deps:
 	bash "$(HERE)preflight.sh"
@@ -37,7 +38,7 @@ build: deps
 	@test -n "$(STOCK_BIN)" -a -n "$(MANIFEST)" -a -n "$(COMPANION)" \
 	  || { echo "set STOCK_BIN=, MANIFEST=, COMPANION="; exit 2; }
 	STOCK_BIN="$(STOCK_BIN)" MANIFEST="$(MANIFEST)" COMPANION="$(COMPANION)" \
-	  OUT_DIR="$(OUT_DIR)" bash "$(HERE)build_custom_ffc.sh"
+	  OUT_DIR="$(OUT_DIR)" A90_RUNTIME_ROOT="$(A90_RUNTIME_ROOT)" bash "$(HERE)build_custom_ffc.sh"
 
 verify:
 	$(PY) "$(EXTRACTION)/ffc_container.py" verify "$(CUSTOM_XML)" "$(CUSTOM_BIN)"

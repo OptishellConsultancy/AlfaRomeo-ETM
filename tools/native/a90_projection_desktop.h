@@ -14,6 +14,8 @@ typedef struct {
     uid_t uid;
     uint32_t next_request;
     uint64_t next_selection;
+    uint64_t decoded_selection;
+    uint64_t decoded_at_ms;
 } A90ProjectionDesktop;
 
 static inline A90IlmResult a90_desktop_close(A90ProjectionDesktop *s)
@@ -22,6 +24,7 @@ static inline A90IlmResult a90_desktop_close(A90ProjectionDesktop *s)
     if (s->fd>=0) close(s->fd);
     s->fd=-1;
     s->deadline.request=0;
+    s->decoded_selection=0;
     return a90_ipc_disconnect(&s->events,&s->pending);
 }
 

@@ -20,6 +20,7 @@ typedef struct {
 } SurfaceProperties;
 
 _Static_assert(offsetof(LayerProperties, source) == 0x08, "A90 source offset");
+_Static_assert(offsetof(LayerProperties, original_size) == 0x18, "A90 original size offset");
 _Static_assert(offsetof(LayerProperties, destination) == 0x20, "A90 destination offset");
 _Static_assert(sizeof(LayerProperties) == 0x40, "A90 layer getter buffer");
 _Static_assert(sizeof(SurfaceProperties) == 0x58, "A90 surface getter buffer");

@@ -10,9 +10,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from lxml import etree
+
 from tools.extraction.ffc_container import (
     crc16_arc, parse_manifest, verify, extract_segments, reassemble,
 )
+from tools.extraction.ffc_repack import Replacement, repack
 
 _SIG_RAW = base64.b64encode(b"\xA5" * 256).decode()  # 256 bytes -> RSA-2048 size
 # Line-wrap like real manifests do, to exercise whitespace handling.
@@ -147,6 +150,41 @@ class FfcContainer(unittest.TestCase):
             digest = reassemble(c, segdir, out)
             self.assertEqual(out.read_bytes(), data)
             self.assertEqual(digest, c.container_digest)
+
+    def test_repack_updates_uncompressed_target_range(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            manifest, binary, _ = _build_fixture(d)
+            output = d / "repacked.xml"
+            payload = d / "repacked.bin"
+            repack(manifest, binary, [Replacement("blk0", "seg0", b"short")], payload, output)
+            block = parse_manifest(output).blocks[0]
+            self.assertEqual(block.segments[0].target_end, 4)
+            self.assertEqual(block.segments[1].target_start, 10)
+            self.assertEqual(block.segments[1].source_start, 5)
+            self.assertTrue(verify(parse_manifest(output), payload)["container_digest_match"])
+
+    def test_repack_rejects_overlapping_target_segments(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            manifest, binary, _ = _build_fixture(d)
+            with self.assertRaisesRegex(ValueError, "replacement exceeds target range for seg0"):
+                repack(manifest, binary, [Replacement("blk0", "seg0", b"x" * 11)],
+                       d / "repacked.bin", d / "repacked.xml")
+
+    def test_repack_hashes_segments_in_manifest_order(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            manifest, binary, _ = _build_fixture(d)
+            xml = etree.parse(str(manifest))
+            segments = xml.find(".//BINARY-SEGMENTS")
+            segments.append(segments[0])
+            xml.write(str(manifest))
+
+            output = d / "repacked.xml"
+            payload = d / "repacked.bin"
+            repack(manifest, binary, [Replacement("blk0", "seg0", b"short")], payload, output)
+            self.assertEqual(verify(parse_manifest(output), payload)["block_sha256"], "2/2 match")
 
 
 if __name__ == "__main__":

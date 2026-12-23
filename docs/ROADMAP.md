@@ -21,18 +21,18 @@ phone accepted.
 
 | Work | Acceptance |
 |---|---|
-| Connect the factory decoded-frame and surface lifecycle callbacks to the desktop owner | Apply a single 1280×480 crop from 1280×720 after wide acknowledgement and a measured frame. Restore stock geometry on small selection, disconnect, or failure. Reject stale frames after reconnect. |
+| Connect the worker and desktop at startup and bind the connection to the factory surface lifetime | Apply a single 1280×480 crop from 1280×720 after wide acknowledgement and a measured frame. Restore stock geometry on small selection, disconnect, or failure. Reject stale frames after reconnect. |
 | Connect the Android Auto placeholder to HMI foreground and interruption events | Hide only the right-side Android Auto placeholder during active fullscreen projection. Restore it when projection loses focus or closes. Keep the factory sidebar on fallback. |
 | Compare input, audio and HMI behavior | Exercise the factory rotary and steering-wheel controls, Android Auto audio and calls, CarPlay, camera and notifications against the references. Change input mapping only if the factory encoder contract requires it. |
 | Qualify the integrated candidate | Run existing host and ARM regressions, then compare wide, small, interrupted and reconnected sessions on the actual A90 stack. Record observed phone selection, decoded frame size, compositor readback and restoration. |
 
-The companion now has a measured-frame callback. The earlier startup shortcut
-that forced a wide crop was removed. The desktop owner exposes
+The separate IPC build has a decoded-buffer probe on the factory sink pad.
+The desktop owner exposes
 `a90_owner_sidebar_policy` for the verified projection session, with
 foreground and interruption inputs supplied by the HMI. The software fixture
 exercises focus loss, interruption, profile changes and disconnect against
-that owner. The factory HMI binding and target callbacks still need
-qualification. See the [fullscreen plan](A90_Fullscreen_Plan.md).
+that owner. Startup provisioning, the HMI publisher and actual sink
+behavior still need qualification. See the [fullscreen plan](A90_Fullscreen_Plan.md).
 
 ## Performance Pages work
 
@@ -62,6 +62,20 @@ measured engine torque. Gauge boost uses fresh atmospheric and absolute
 pressure samples. The decoder rejects older responses, wrong modules and
 disconnected sessions. It still needs A90-side capture and ECU variant
 verification. [Pinned ObdMetrics definitions](https://github.com/tzebrowski/ObdMetrics/blob/6fced6dcf3271fe3e22b1ae61eff3eda64b71b2f/src/main/resources/giulia_2.0_gme.json)
+
+The stock 090.000.061 browser connects to `mm.giorgio.mycar.OilLevelInfo`
+in `js/connection/mycar_api_manager.js`. Its request and data event carry
+oil level. The extracted `hmi_mycar` exposes the matching oil-level
+VMOST proxy. The surveyed A90 binaries and HTML5 interfaces did not yield
+the three pressure and torque contracts. An A90-side vehicle-service trace
+or a verified read-only diagnostic transport is needed to tie the decoder
+to live measurements. The existing display remains unavailable without
+a publisher.
+
+The stock root filesystem's `demdbusserver` exposes diagnostics event
+status calls on `org.autosar.diagnostics.ddbser.demfw`. Those calls report
+diagnostic events. The surveyed service exposes no verified route for
+reading the powertrain measurements used by Technical Dials.
 
 To replay a read-only diagnostic trace offline, use one line per response
 from a single session. Columns are monotonic milliseconds, `PCM` or `TCM`,

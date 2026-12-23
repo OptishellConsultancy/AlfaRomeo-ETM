@@ -228,9 +228,11 @@ def main():
     p.add_argument("--provider",action="append",default=[],metavar="NAME=PATH")
     p.add_argument("--report",type=Path,required=True)
     p.add_argument("--stage",type=Path)
+    p.add_argument("--dual-profile",action="store_true")
+    p.add_argument("--ipc-libc",type=Path,help="audit an IPC worker with exact A90 libc and libpthread")
     args=p.parse_args()
     # Require exact generator results, not arbitrary similarly named firmware.
-    if args.aap.read_bytes()!=aap_patch.build(args.original_aap.read_bytes()):
+    if args.aap.read_bytes()!=aap_patch.build(args.original_aap.read_bytes(), dual_profile=args.dual_profile):
         p.error("AAP candidate differs from exact-original generator output")
     if args.stream.read_bytes()!=stream_patch.build(args.original_stream.read_bytes()):
         p.error("stream candidate differs from exact-original generator output")
@@ -240,7 +242,14 @@ def main():
         native.verify(path,expected)
         m=inspect(path)
         target[m.soname]=m
-    native.audit(args.companion,args.original_stream,[m.path for m in target.values()])
+    if args.ipc_libc:
+        for path, expected in ((args.ipc_libc, native.LIBC_HASH),
+                               (args.ipc_libc.with_name("libpthread.so.0"), native.PTHREAD_HASH)):
+            native.verify(path,expected)
+            m=inspect(path.resolve())
+            target[m.soname]=m
+    native.audit(args.companion,args.original_stream,[m.path for m in target.values()],
+                 ipc=bool(args.ipc_libc))
     fixed=dict(target)
     for item in args.provider:
         name,sep,path=item.partition("=")

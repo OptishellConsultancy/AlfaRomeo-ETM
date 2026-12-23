@@ -3,6 +3,7 @@
 !tests/a90_software_image/a90_software_projection.c
 !tools/native/*.h
 !tools/native/a90_projection_desktop_owner.c
+!tools/native/a90_decoded_buffer.c
 !tools/native/a90_frame_margin.c
 !tools/native/a90_ilm_geometry.c
 !tools/native/a90_ilm_session.c

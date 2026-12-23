@@ -15,11 +15,11 @@ body {
 
 main {
     width: 100%;
-    padding: 38px 5%;
+    padding: 32px 5%;
 }
 
 h1 {
-    margin: 0 0 30px;
+    margin: 0 0 32px;
     font-size: 36px;
 }
 
@@ -33,10 +33,10 @@ h1 {
     -webkit-flex: 1;
     flex: 1;
     min-width: 0;
-    min-height: 190px;
-    padding: 22px 16px;
-    border-top: 3px solid #7ddccb;
-    background: #182932;
+    padding: 14px 8px;
+    background: #15242b;
+    border-bottom: 2px solid #42615f;
+    text-align: center;
 }
 
 .readout + .readout {
@@ -48,8 +48,32 @@ dt {
     font-weight: bold;
 }
 
-dd {
-    margin: 18px 0 0;
+.dial {
+    position: relative;
+    width: 216px;
+    max-width: 100%;
+    height: 216px;
+    margin: 18px auto 0;
+    padding-top: 72px;
+    border: 4px solid #51706f;
+    border-top-color: #7ddccb;
+    border-bottom-color: transparent;
+    border-radius: 50%;
+    background: #101b22;
+}
+
+.dial-limits {
+    position: absolute;
+    right: 22px;
+    bottom: 25px;
+    left: 22px;
+    color: #a6c1c3;
+    font-size: 16px;
+    text-align: left;
+}
+
+.dial-limits span + span {
+    float: right;
 }
 
 .reading {
@@ -66,16 +90,23 @@ dd {
     color: #c5d7db;
 }
 
-.scale {
-    height: 5px;
-    margin-top: 18px;
-    background: #354b54;
+.needle {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    bottom: 4px;
+    left: 4px;
 }
 
-.scale span {
-    display: block;
-    height: 100%;
+.needle span {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 4px;
+    height: 11px;
+    margin-left: -2px;
     background: #7ddccb;
+    border-radius: 2px;
 }
 
 @media (max-width: 600px) {
@@ -98,10 +129,6 @@ dd {
 
     .readout + .readout {
         margin: 10px 0 0;
-    }
-
-    dd {
-        margin-top: 8px;
     }
 
     .reading.has-value {

@@ -2,6 +2,7 @@ import json
 import pathlib
 import subprocess
 import tempfile
+import time
 import unittest
 
 
@@ -9,27 +10,62 @@ NATIVE = pathlib.Path(__file__).resolve().parents[1] / "tools/native"
 
 
 class A90GmePerformanceTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.directory = pathlib.Path(temporary.name)
+        self.exe = self.directory / "replay"
+        subprocess.run([
+            "gcc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(NATIVE),
+            str(NATIVE.parent / "verification/a90_gme_replay.c"),
+            str(NATIVE / "a90_gme_performance.c"),
+            str(NATIVE / "a90_sidebar_status.c"), "-o", str(self.exe)
+        ], check=True)
+
     def test_replay_outputs_the_performance_view_contract(self):
         trace = ("1000 PCM 130A 62130A55\n"
                  "1100 PCM 195A 62195A07AA\n"
                  "1120 PCM 1956 62195603F1\n"
                  "1150 TCM 1018 6210180290\n")
-        with tempfile.TemporaryDirectory() as temporary:
-            exe = pathlib.Path(temporary) / "replay"
-            subprocess.run([
-                "gcc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(NATIVE),
-                str(NATIVE.parent / "verification/a90_gme_replay.c"),
-                str(NATIVE / "a90_gme_performance.c"), "-o", str(exe)
-            ], check=True)
-            active = subprocess.run([str(exe), "1199", "200"], input=trace,
-                                    capture_output=True, text=True, check=True)
-            snapshot = json.loads(active.stdout)
-            self.assertAlmostEqual(snapshot["oilPressurePsi"]["value"], 49.3, places=1)
-            self.assertAlmostEqual(snapshot["boostPressurePsi"]["value"], 13.8, places=1)
-            self.assertEqual(snapshot["engineTorqueNm"], {"value": 156, "remainingMs": 151})
-            expired = subprocess.run([str(exe), "1400", "200"], input=trace,
-                                     capture_output=True, text=True, check=True)
-            self.assertEqual(json.loads(expired.stdout), dict.fromkeys(snapshot))
+        active = subprocess.run([str(self.exe), "1199", "200"], input=trace,
+                                capture_output=True, text=True, check=True)
+        snapshot = json.loads(active.stdout)
+        self.assertAlmostEqual(snapshot["oilPressurePsi"]["value"], 49.3, places=1)
+        self.assertAlmostEqual(snapshot["boostPressurePsi"]["value"], 13.8, places=1)
+        self.assertEqual(snapshot["engineTorqueNm"], {"value": 156, "remainingMs": 151})
+        expired = subprocess.run([str(self.exe), "1400", "200"], input=trace,
+                                 capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(expired.stdout), dict.fromkeys(snapshot))
+
+    def test_publish_clears_snapshot_on_source_disconnect(self):
+        status = self.directory / "status"
+        marker = status / "performance"
+        command = [str(self.exe), "--publish", str(status), "5000"]
+        with subprocess.Popen(command, stdin=subprocess.PIPE, text=True) as publisher:
+            try:
+                captured = time.monotonic_ns() // 1_000_000
+                publisher.stdin.write(f"{captured - 6000} TCM 1018 6210180290\n"
+                                      f"{captured} PCM 130A 62130A55\n")
+                publisher.stdin.flush()
+                deadline = time.monotonic() + 2
+                snapshot = {}
+                while time.monotonic() < deadline:
+                    if marker.exists():
+                        snapshot = json.loads(marker.read_text())
+                        if snapshot["readings"]["oilPressurePsi"] is not None:
+                            break
+                    time.sleep(0.01)
+                readings = snapshot["readings"]
+                self.assertAlmostEqual(readings["oilPressurePsi"]["value"], 49.3, places=1)
+                self.assertIsNone(readings["engineTorqueNm"])
+                self.assertLessEqual(snapshot["publishedAtMs"], time.time_ns() // 1_000_000)
+                duplicate = subprocess.run(command, input="", capture_output=True, text=True)
+                self.assertNotEqual(duplicate.returncode, 0)
+                self.assertTrue(marker.exists())
+            finally:
+                publisher.stdin.close()
+                self.assertEqual(publisher.wait(timeout=3), 0)
+        self.assertFalse(marker.exists())
 
     def test_response_units_freshness_and_disconnect(self):
         source = r'''

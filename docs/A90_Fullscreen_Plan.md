@@ -14,9 +14,9 @@ Progress on the first does not imply the second.
 | Owner lifecycle adapter | `a90_ilm_events.h` | **Done.** open / ack / pixels / close. |
 | Desktop companion + executable/caller guard | `a90_desktop_receive_adapter.c` | **Done** (A1/A2, this branch). |
 | Input coordinate map | `a90_fullscreen_input.h` | Built, gated on admitted wide session. **Not wired** to the real AA input encoder. |
-| Sidebar policy | `a90_sidebar_policy.h`, `tools/hmi/a90-sidebar.js` | Desktop decision and factory HTML5 subscriber verified offline. The native-to-HMI publisher and target validation are open. |
+| Sidebar policy and publisher | `a90_sidebar_policy.h`, `a90_sidebar_status.c`, `tools/hmi/a90-sidebar.js` | The bench publishes confirmed crop state to the browser. Native file publication and QtWebKit consumption passed offline tests. A90 hardware validation is open. |
 | Decoded-frame diagnostic | `a90_pixel_probe.h` | Bench RGB24 reference verify (1280×720). Not a production admission credential. |
-| **Decoded-frame margin proof (B1)** | `a90_frame_margin.c`, `a90_fullscreen_admit.h` | **Done.** Proves 1280×720 with exactly 120 uniform letterbox rows top/bottom from the pixels alone; sole constructor of `uncropped`. A failing frame cannot admit the wide crop (host + ARM tested). |
+| **Decoded-frame margin proof (B1)** | `a90_frame_margin.c`, `a90_decoded_buffer.c` | The worker probes the factory sink pad and sends a measured-frame notice to the desktop owner. The owner waits for ILM to report a 1280×720 surface. The projection bench provisions the connection and exercises it in offline tests. |
 
 The hard architectural choices are already correct: one crop owner, margins
 removed once at the surface source, `uncropped` never inferred from
@@ -63,14 +63,16 @@ desktop manager's popup and camera state. Its CSS selector applies only to
 `androidautoRightPlaceholder`. Factory page loss, native visibility,
 projection changes, popups and camera events restore the placeholder.
 
-A local publisher should read `a90ProjectionSidebar.state()`, call
-`a90_owner_sidebar_policy` on the desktop ILM owner thread with the current
-surface lifetime and phone selection, then deliver the result in order
-through `a90ProjectionSidebar.apply(epoch, policy, remainingMs)`. The
-subscriber rejects replies from earlier HMI states, checks factory state
-again before hiding the placeholder and sets a timeout of at most one
-second on each update. Live publisher transport and factory frame delivery
-remain open. [Factory event evidence](ETM_Carlinkit_CL11_CL13_Findings.md#cl13--html5-sidebar-and-decoder-configuration)
+The guarded desktop refreshes `/var/volatile/tmp/a90-projection-status/wide`
+every 200 ms while the owner confirms fullscreen geometry, and clears it
+on rollback or disconnect. The packaged [reader](../tools/hmi/a90-sidebar-feed.js)
+loads the marker only in active Android Auto, rejects timestamps older than
+the current HMI epoch, and expires the state after at most 600 ms. The
+directory and marker are accessible to the shared `hmi` service account.
+The stock `gui-player` has SHA-256
+`7bc8c023e19c82a1b3e1f549fc3704b090c5f4e972367c45a7d44005d19cd48c`
+and sets WebKit attribute 19 to true at `0x1d314–0x1d31c`, enabling local
+file access. [QtWebKit attribute definition](https://github.com/qt/qtwebkit/blob/5.6/Source/WebKit/qt/Api/qwebsettings.h#L48-L72) · [Factory event evidence](ETM_Carlinkit_CL11_CL13_Findings.md#cl13--html5-sidebar-and-decoder-configuration)
 
 The overlay tool accepts the exact stock A90 index and preserves other HTML
 entries. Use an offline filesystem copy for further staging:
@@ -113,20 +115,34 @@ be delivered depends entirely on D1/D2.
 
 ## Current companion entry point
 
-The companion no longer applies fullscreen geometry on pipeline admission.
-The desktop owner expects an acknowledged selection and a decoded frame via
-`a90_owner_observe_frame`. The callback measures the margins and uses the
-existing ILM session for geometry changes and restoration. The factory frame
-delivery and surface lifecycle callbacks still need to be connected and
-qualified against the actual A90 runtime.
+The desktop owner receives a measured-frame notice from the registered
+worker after wide acknowledgement. It checks screen 0 and surface 30 via
+ILM before applying the crop. In the verified A90 ILM library,
+`ilm_getScreenResolution` is at `0x4298`. The size event at `0x2950`
+stores the width and height at object offsets `0x30` and `0x34`.
+The surface getter copies from `0x18`, putting those dimensions at record
+offsets `0x18` and `0x1c`. The notice expires after one second
+and the owner discards it on profile change or disconnect.
 
 The default `liba90_fullscreen.so.1` build contains the desktop owner.
 The stock HIGH application's `/aap/bin/bcm_aap` needs
 `libh264streaming.so.0.1`. The stock `hmi_desktop_manager` needs ILM libraries
 and has no direct streaming-library dependency. The desktop
-companion's build checks that it imports no worker symbols. The separate
-producer still needs decoded-frame delivery to the desktop owner and
-qualification with the actual A90 sink.
+companion's build checks that it imports no worker symbols. Build the separate
+worker using `tools.native.build_a90_factory_bridge --ipc-libc` with the exact
+A90 libc and adjacent libpthread. This build installs a read-only buffer
+probe on the factory sink. The observer requires progressive I420, YV12,
+NV12 or NV21 and verifies luma and chroma margins. The guarded desktop
+starts the local listener and the worker reconnects after a factory
+session reset. Actual phone, sink, and sidebar behavior on the unit remain
+open.
+
+The software H.264 pipeline exercises the sink probe and pixel-exact crop.
+A QEMU check using A90's ARM GStreamer 1.8 libraries accepted a decoded
+buffer layout with padded NV12 strides and rejected a changed chroma margin.
+
+The [dual-profile candidate build](A90_Dual_Registration_Experiment.md)
+emits the ARM AAP executable separately from the default FFC candidate.
 
 ## Historical first-test companion build
 

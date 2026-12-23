@@ -2,6 +2,14 @@
 #include "a90_stream_reconfigure.h"
 #include <pthread.h>
 #include <stddef.h>
+#ifdef A90_DECODED_IPC
+#include "a90_decoded_buffer.h"
+extern int a90_projection_publish_frame(uint32_t id);
+extern int a90_projection_prepare_runtime(void);
+extern int a90_projection_runtime_submit(uint32_t, unsigned);
+extern int a90_projection_runtime_complete(uint32_t, unsigned, int);
+extern void a90_projection_runtime_revoke(void);
+#endif
 
 /* Verified export names of stock A90. These references are resolved by the
  * factory loader; host tests supply the same symbols. */
@@ -49,6 +57,10 @@ static int open, enqueued, outstanding, completion;
 static uint32_t gate_request;
 static unsigned gate_profile;
 static uint64_t gate_started;
+#ifdef A90_DECODED_IPC
+static uint32_t frame_selection, published_selection;
+static uint64_t next_frame_check;
+#endif
 static int (*completion_observer)(uint32_t, unsigned, int);
 static int (*submission_observer)(uint32_t, unsigned);
 static void (*revocation_observer)(void);
@@ -96,7 +108,48 @@ static void reset_gate(void)
     }
     gate_request = 0;
     gate_profile = 0;
+#ifdef A90_DECODED_IPC
+    frame_selection = 0;
+#endif
 }
+
+#ifdef A90_DECODED_IPC
+static uint32_t begin_frame(void *sink)
+{
+    if (pthread_mutex_trylock(&producer) != 0)
+        return 0;
+    if (pthread_mutex_trylock(&guard) != 0) {
+        producer_unlock();
+        return 0;
+    }
+    uint64_t now = gst_util_get_timestamp();
+    uint32_t selection = 0;
+    if (open && submission_observer && stream.overlay == sink && gate_profile == A90_PROFILE_WIDE &&
+        frame_selection != published_selection && now >= next_frame_check) {
+        selection = frame_selection;
+        next_frame_check = now + UINT64_C(100000000);
+    }
+    unlock();
+    producer_unlock();
+    return selection;
+}
+
+static void finish_frame(void *sink, uint32_t selection)
+{
+    if (pthread_mutex_trylock(&producer) != 0)
+        return;
+    if (pthread_mutex_trylock(&guard) != 0) {
+        producer_unlock();
+        return;
+    }
+    if (open && stream.overlay == sink && gate_profile == A90_PROFILE_WIDE &&
+        frame_selection == selection && published_selection != selection &&
+        a90_projection_publish_frame(selection))
+        published_selection = selection;
+    unlock();
+    producer_unlock();
+}
+#endif
 
 static void close_admission(void)
 {
@@ -117,6 +170,10 @@ int a90_factory_link_filtered(void *source, void *parser, void *caps)
         open = 0;
         attached = a90_stream_attach_factory(&stream, factory_pipeline,
                                              source, parser, factory_sink, caps);
+#ifdef A90_DECODED_IPC
+        if (attached)
+            (void)a90_watch_decoded_sink(factory_sink, begin_frame, finish_frame);
+#endif
     }
     unlock();
     /* Unrecognized/malformed geometry and failed attach remain factory-owned. */
@@ -329,14 +386,17 @@ static int accept(unsigned profile)
      * reservation after returning, before publishing any worker ticket. */
     uint32_t reserved = next_id == UINT32_MAX ? 0 : next_id + 1;
     unlock();
-    int allowed = !submission_observer ||
-        (reserved && submission_observer(reserved, profile) == 1);
+    int published = submission_observer && reserved &&
+        submission_observer(reserved, profile) == 1;
+    /* The stock stream does not require geometry changes on the desktop.
+     * Keep its local worker acknowledgement even if the IPC peer is gone. */
+    int allowed = !submission_observer || published || profile == A90_PROFILE_SMALL;
     lock();
     uint32_t id = allowed && reserved && next_id == reserved - 1 &&
         !gate_expired() ? submit_locked(profile) : 0;
     gate_request = id;
     unlock();
-    if (!id && allowed && submission_observer && completion_observer)
+    if (!id && published && completion_observer)
         completion_observer(reserved, profile, 0);
     producer_unlock();
     if (!id)
@@ -353,7 +413,7 @@ static int accept(unsigned profile)
         if (gate_expired()) {
             reset_gate();
             unlock();
-            if (submission_observer && completion_observer)
+            if (published && completion_observer)
                 completion_observer(id, profile, 0);
             producer_unlock();
             return 0;
@@ -365,10 +425,17 @@ static int accept(unsigned profile)
             int ok = completion == A90_APPLIED && stream.pipeline
                 && stream.profile == profile;
             outstanding = 0;
-            if (completion_observer)
-                ok = completion_observer(id, profile, ok) == 1 && ok;
+            if (completion_observer && (!submission_observer || published)) {
+                int delivered = completion_observer(id, profile, ok) == 1;
+                if (!submission_observer || profile == A90_PROFILE_WIDE)
+                    ok = delivered && ok;
+            }
             gate_request = 0;
             gate_profile = ok ? profile : 0;
+#ifdef A90_DECODED_IPC
+            frame_selection = ok && profile == A90_PROFILE_WIDE ? id : 0;
+            next_frame_check = 0;
+#endif
             unlock();
             producer_unlock();
             return ok;
@@ -395,6 +462,18 @@ int a90_aap_control(unsigned op)
         return accept(op);
     producer_lock();
     int ok = 0;
+#ifdef A90_DECODED_IPC
+    if (op == 6) {
+        if (!submission_observer && !completion_observer && !revocation_observer) {
+            submission_observer = a90_projection_runtime_submit;
+            completion_observer = a90_projection_runtime_complete;
+            revocation_observer = a90_projection_runtime_revoke;
+        }
+        ok = a90_projection_prepare_runtime();
+        producer_unlock();
+        return ok;
+    }
+#endif
     if (op == 0 || op == 5) {
         ok = ready();
         if (ok && op == 0)

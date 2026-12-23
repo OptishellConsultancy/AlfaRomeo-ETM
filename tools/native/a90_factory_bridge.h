@@ -18,7 +18,8 @@ int a90_bridge_take(uint32_t id);
 
 /* bcm_aap-only explicit operations. Original Play import is redirected to
  * this control entry; all its call sites explicitly supply the operation.
- * 0=play, 1=accept small, 2=accept wide, 3=reject, 4=reset, 5=check.
+ * 0=play, 1=accept small, 2=accept wide, 3=reject, 4=reset, 5=check,
+ * 6=check desktop readiness for wide registration.
  * Returns 1 on success, 0 on rejection. */
 int a90_aap_control(unsigned op);
 int a90_aap_push(unsigned char *data, unsigned length);

@@ -6,6 +6,8 @@ GStreamer, the clock, scheduling and selected factory exports are controlled shi
 """
 import io
 import os
+import select
+import socket
 import struct
 import subprocess
 import sys
@@ -60,6 +62,9 @@ class Fixture:
         self.shutdown_on_poll = False
         self.cap = None
         self.stub_names = {}
+        self.sockets = {}
+        self.runtime_socket_name = None
+        self.disconnect_on_poll = None
         self.map_elf(aap,0)
         self.map_elf(companion,BASE)
         self.map_elf(stream,STREAM)
@@ -137,6 +142,12 @@ class Fixture:
 
     def factory_branch(self, offset, *args):
         return self.factory_slice(offset, offset + 4, args)
+
+    def reset_session(self, site):
+        self.uc.reg_write(UC_ARM_REG_SP, STACK+0x5000)
+        self.uc.emu_start(site, site+4, count=300000)
+        assert self.uc.reg_read(UC_ARM_REG_PC) == site+4
+        assert not self.locks
 
     def factory_slice(self, start, end, args, ticket=None):
         for reg, value in zip(REGS, args):
@@ -256,6 +267,9 @@ class Fixture:
             return
         elif name == "usleep":
             assert not self.locks
+            if self.disconnect_on_poll is not None:
+                self.disconnect_on_poll.close()
+                self.disconnect_on_poll = None
             self.clock += a*1000
             self.ret()
             if self.schedule_worker and self.queue and self.clock >= self.worker_at_ns:
@@ -276,6 +290,59 @@ class Fixture:
             return
         elif name == "gst_element_factory_make":
             self.ret(FILTER)
+            return
+        elif name == "gst_element_get_static_pad":
+            # GStreamer frame measurement is exercised in the software image.
+            self.ret(0)
+            return
+        elif name == "getsockopt":
+            length_ptr = self.read(uc.reg_read(UC_ARM_REG_SP))
+            value = self.sockets[a].getsockopt(b, c, self.read(length_ptr))
+            if self.runtime_socket_name and c == socket.SO_PEERCRED:
+                pid, _, gid = struct.unpack("<iII", value)
+                value = struct.pack("<iII", pid, 2004, gid)
+            uc.mem_write(d, value)
+            self.word(length_ptr, len(value))
+        elif name == "geteuid":
+            self.ret(2017)
+            return
+        elif name == "socket":
+            channel = socket.socket(a, b, c)
+            self.sockets[channel.fileno()] = channel
+            self.ret(channel.fileno())
+            return
+        elif name == "connect":
+            self.assert_runtime_address(b, c)
+            try:
+                self.sockets[a].connect(self.runtime_socket_name)
+            except ConnectionRefusedError:
+                self.ret(-1)
+                return
+        elif name == "poll":
+            assert b == 1 and c == 0
+            fd, events, _ = struct.unpack("<ihh", uc.mem_read(a, 8))
+            ready = select.poll()
+            ready.register(self.sockets[fd], events)
+            notices = ready.poll(0)
+            if notices:
+                uc.mem_write(a + 6, struct.pack("<h", notices[0][1]))
+            self.ret(len(notices))
+            return
+        elif name == "getsockname":
+            assert self.sockets[a].family == socket.AF_UNIX
+            uc.mem_write(b, struct.pack("<H", socket.AF_UNIX))
+            self.word(c, 2)
+        elif name == "send":
+            try:
+                self.ret(self.sockets[a].send(bytes(uc.mem_read(b, c)), d))
+            except (BrokenPipeError, ConnectionResetError):
+                self.ret(-1)
+            return
+        elif name == "close":
+            self.sockets.pop(a).close()
+        elif name == "memset":
+            uc.mem_write(a, bytes([b & 0xff]) * c)
+            self.ret(a)
             return
         elif name in ("gst_mini_object_ref","gst_caps_get_structure"):
             self.ret(a)
@@ -313,6 +380,10 @@ class Fixture:
         else:
             raise AssertionError(f"unexpected external call {name}")
         self.ret()
+
+    def assert_runtime_address(self, address, size):
+        assert self.runtime_socket_name
+        assert bytes(self.uc.mem_read(address, size)) == b"\x01\x00\0a90.projection.v1"
 
 
 @unittest.skipUnless(all(os.getenv(x) for x in ("ETM_ORIGINAL_AAP","ETM_ORIGINAL_STREAM","A90_TARGET_LIBS")),
@@ -419,3 +490,138 @@ class ProtocolIntegration(unittest.TestCase):
         self.assertEqual(f.events[-1], ("factory_unref", PIPELINE))
         self.assertEqual(f.call(0x166060, DATA+0x4000, 16), 0)
         self.assertEqual(f.cap, CAPS)
+
+
+@unittest.skipUnless(all(os.getenv(x) for x in (
+    "ETM_ORIGINAL_AAP", "ETM_ORIGINAL_STREAM", "A90_TARGET_LIBS", "A90_IPC_LIBC")),
+    "requires the exact A90 executable, streaming library, and IPC runtime")
+class ProjectionSessionIntegration(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        path = Path(tmp.name) / "ipc-worker.so"
+        subprocess.run([sys.executable, "-m", "tools.native.build_a90_factory_bridge",
+                        os.environ["ETM_ORIGINAL_STREAM"], os.environ["A90_TARGET_LIBS"],
+                        str(path), "--ipc-libc", os.environ["A90_IPC_LIBC"]], check=True)
+        cls.companion = path.read_bytes()
+        cls.aap = gate.build(Path(os.environ["ETM_ORIGINAL_AAP"]).read_bytes(), dual_profile=True)
+        cls.stream = streaming.build(Path(os.environ["ETM_ORIGINAL_STREAM"]).read_bytes())
+
+    def register(self, fixture):
+        worker, desktop = socket.socketpair(type=socket.SOCK_SEQPACKET)
+        self.addCleanup(worker.close)
+        self.addCleanup(desktop.close)
+        desktop.settimeout(1)
+        fixture.sockets[worker.fileno()] = worker
+        self.assertEqual(fixture.call(fixture.exports["a90_projection_register"],
+                                      worker.fileno(), os.getpid(), os.getuid()), 1)
+        return desktop
+
+    def start_wide(self, fixture, desktop):
+        self.assertEqual(fixture.route_start(1), 0)
+        self.assertEqual(fixture.events[-1], ("h264StreamingPlay",))
+        return self.read_selection(desktop)
+
+    def read_selection(self, desktop):
+        notice = desktop.recv(28)
+        self.assertEqual(len(notice), 12)
+        self.assertEqual(notice[:4], b"A9S\x01")
+        request = struct.unpack_from("<I", notice, 4)[0]
+        self.assertEqual(notice[8:], b"\x02\x00\x00\x00")
+        completion = desktop.recv(28)
+        self.assertEqual(struct.unpack("<4sQQIB3x", completion),
+                         (b"A9P\x01", 1, request, request, 1))
+        return request
+
+    def runtime_listener(self, fixture):
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        self.addCleanup(listener.close)
+        listener.settimeout(1)
+        listener.bind("\0a90-test-" + os.urandom(8).hex())
+        fixture.runtime_socket_name = listener.getsockname()
+        listener.listen(4)
+        return listener
+
+    def accept_runtime(self, listener):
+        peer, _ = listener.accept()
+        self.addCleanup(peer.close)
+        peer.settimeout(1)
+        return peer
+
+    def test_factory_worker_connects_automatically_after_each_reset(self):
+        f = Fixture(self.aap, self.companion, self.stream)
+        listener = self.runtime_listener(f)
+        control = f.exports["a90_aap_control"]
+        self.assertEqual(f.call(control, 6), 1)
+        probe = self.accept_runtime(listener)
+        f.reset_session(gate.START_RESET)
+        self.assertEqual(probe.recv(28), b"")
+
+        self.assertEqual(f.route_start(1), 0)
+        first = self.accept_runtime(listener)
+        first_id = self.read_selection(first)
+        self.assertEqual(f.events[-1], ("h264StreamingPlay",))
+        f.state = 4
+        self.assertEqual(f.call(0x22415c, SINK, START), 0)
+        f.reset_session(gate.STOP_RESET)
+        self.assertEqual(first.recv(28), b"")
+
+        f.reset_session(gate.START_RESET)
+        self.assertEqual(f.route_start(1), 0)
+        second = self.accept_runtime(listener)
+        second_id = self.read_selection(second)
+        self.assertGreater(second_id, first_id)
+        self.assertEqual(f.events[-1], ("h264StreamingPlay",))
+        self.assertEqual(f.call(f.exports["a90_projection_publish_frame"], first_id), 0)
+        f.reset_session(gate.STOP_RESET)
+        self.assertEqual(second.recv(28), b"")
+
+    def test_factory_worker_plays_stock_with_listener_down(self):
+        f = Fixture(self.aap, self.companion, self.stream)
+        listener = self.runtime_listener(f)
+        listener.close()
+        self.assertEqual(f.call(f.exports["a90_aap_control"], 6), 0)
+        self.assertEqual(f.route_start(0), 0)
+        self.assertEqual(f.cap, CAPS)
+        self.assertEqual(f.events[-1], ("h264StreamingPlay",))
+
+    def test_real_arm_reset_closes_old_channel_and_accepts_second_session(self):
+        f = Fixture(self.aap, self.companion, self.stream)
+        f.reset_session(gate.START_RESET)
+        first = self.register(f)
+        first_id = self.start_wide(f, first)
+        f.state = 4
+        self.assertEqual(f.call(0x22415c, SINK, START), 0)
+        f.reset_session(gate.STOP_RESET)
+        self.assertEqual(first.recv(28), b"")
+        f.reset_session(gate.START_RESET)
+        second = self.register(f)
+        second_id = self.start_wide(f, second)
+        self.assertGreater(second_id, first_id)
+        publish = f.exports["a90_projection_publish_frame"]
+        self.assertEqual(f.call(publish, first_id), 0)
+        self.assertEqual(f.call(publish, second_id), 1)
+        self.assertEqual(struct.unpack("<4sIB3x", second.recv(28)),
+                         (b"A9F\x01", second_id, 2))
+
+    def test_stock_profile_starts_after_reset_without_desktop(self):
+        f = Fixture(self.aap, self.companion, self.stream)
+        desktop = self.register(f)
+        f.reset_session(gate.START_RESET)
+        self.assertEqual(desktop.recv(28), b"")
+        self.assertEqual(f.route_start(1), 0xffffffff)
+        self.assertEqual(f.route_start(0), 0)
+        self.assertEqual(f.cap, CAPS)
+        self.assertEqual(f.events[-1], ("h264StreamingPlay",))
+
+    def test_stock_profile_survives_disconnect_before_completion(self):
+        f = Fixture(self.aap, self.companion, self.stream)
+        self.start_wide(f, self.register(f))
+        f.reset_session(gate.STOP_RESET)
+        f.reset_session(gate.START_RESET)
+        f.disconnect_on_poll = self.register(f)
+        self.assertEqual(f.route_start(0), 0)
+        self.assertEqual(f.cap, CAPS)
+        self.assertIn(("rectangle", 800, 480), f.events)
+        self.assertEqual(f.events[-1], ("h264StreamingPlay",))

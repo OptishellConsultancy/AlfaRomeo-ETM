@@ -10,6 +10,7 @@ from elftools.elf.elffile import ELFFile
 from .build_a90_stream_reconfigure import LIBRARIES
 
 LIBC_HASH = "c60ee9fd45d8211be84640c3de420f968e5a3c04390f2f670a67a9fde16c5204"
+PTHREAD_HASH = "2a8e68e51d84f578ba1040410ce5b61836fd3eeeea8224964f608310c996c855"
 FACTORY_HASH = "a1edeb511d25e474125998753b480d286c7f6997aa9057ecf8a264f140017815"
 # Only these symbols are deliberately resolved by the original loader scope:
 FACTORY_GLOBALS = {
@@ -67,7 +68,7 @@ def audit(output, factory, libraries, ipc=False):
         needed = {tag.needed for tag in elf.get_section_by_name(".dynamic").iter_tags("DT_NEEDED")}
         expected = {"libgstreamer-1.0.so.0", "libgobject-2.0.so.0", "libgstvideo-1.0.so.0"}
         if ipc:
-            expected.add("libc.so.6")
+            expected |= {"libc.so.6", "libpthread.so.0"}
         if elf["e_machine"] != "EM_ARM" or elf.elfclass != 32 or not elf["e_flags"] & 0x400 or needed != expected:
             raise ValueError("unexpected ARM ABI or direct dependencies")
 
@@ -77,7 +78,8 @@ def main():
     p.add_argument("factory", type=Path)
     p.add_argument("target_lib_directory", type=Path)
     p.add_argument("output", type=Path)
-    p.add_argument("--ipc-libc", type=Path, help="Enable IPC registration using exact A90 libc")
+    p.add_argument("--ipc-libc", type=Path,
+                   help="Enable IPC using exact A90 libc and adjacent libpthread.so.0")
     a = p.parse_args()
     verify(a.factory, FACTORY_HASH)
     libraries = []
@@ -87,7 +89,9 @@ def main():
         libraries.append(path)
     if a.ipc_libc:
         verify(a.ipc_libc, LIBC_HASH)
-        libraries.append(a.ipc_libc.resolve())
+        pthread = a.ipc_libc.with_name("libpthread.so.0")
+        verify(pthread, PTHREAD_HASH)
+        libraries.extend((a.ipc_libc.resolve(), pthread.resolve()))
     if a.output.exists():
         p.error("output already exists")
     source = Path(__file__).resolve().parent
@@ -102,12 +106,14 @@ def main():
         with tempfile.TemporaryDirectory() as tmp:
             objects = []
             sources = ["a90_factory_bridge.c", "a90_stream_reconfigure.c"]
+            defines = []
             if a.ipc_libc:
-                sources.append("a90_projection_registration.c")
+                sources += ["a90_projection_registration.c", "a90_decoded_buffer.c", "a90_frame_margin.c"]
+                defines.append("-DA90_DECODED_IPC")
             for name in sources:
                 obj = str(Path(tmp) / (name + ".o"))
                 subprocess.run(driver + ["-std=c11", "-O2", "-Wall", "-Wextra",
-                               "-Werror", "-fPIC", "-c", str(source / name), "-o", obj],
+                               "-Werror", "-fPIC", *defines, "-c", str(source / name), "-o", obj],
                                check=True)
                 objects.append(obj)
             subprocess.run(driver + ["-shared", "-nostdlib", "-Wl,--allow-shlib-undefined",

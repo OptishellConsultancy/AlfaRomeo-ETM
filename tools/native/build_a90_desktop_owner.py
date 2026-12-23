@@ -7,10 +7,9 @@ import sys
 import tempfile
 
 from elftools.elf.elffile import ELFFile
-from .build_a90_factory_bridge import LIBC_HASH, symbols, verify
+from .build_a90_factory_bridge import LIBC_HASH, PTHREAD_HASH, symbols, verify
 
 ILM_HASH = "a0392903444e0546dbb6c726df2b07a0192afbe2aa4cb39b28c72ecdd494cad5"
-PTHREAD_HASH = "2a8e68e51d84f578ba1040410ce5b61836fd3eeeea8224964f608310c996c855"
 LOADER_HASH = "679136f35a8bb3202782e77b6a9b478d638b10cd250c591a48c32a4833bfbfa4"
 DL_HASH = "47e7fd34ee06a6a0f66d8425c08c90bcabb74ed0b104a70772e0b5e4d36feec5"
 EVENT_HASH = "80cd27f7ab6537c357f323cc724310ad5d6b154c2784ecb8bca40c1c6546dc02"
@@ -20,7 +19,7 @@ EVENT_IMPORTS = {"_ZN19C_HMI_BaseTransport12GetEHMessageEmm",
 EXPORTS = {"a90_owner_surface_open", "a90_owner_dispatch", "a90_owner_observe_frame",
            "a90_owner_surface_close", "a90_owner_poll_fd", "a90_owner_selection_token",
            "a90_owner_sidebar_policy"}
-ILM_IMPORTS = {"ilm_getPropertiesOfSurface", "ilm_getPropertiesOfLayer",
+ILM_IMPORTS = {"ilm_getPropertiesOfSurface", "ilm_getPropertiesOfLayer", "ilm_getScreenResolution",
                "ilm_surfaceSetSourceRectangle", "ilm_surfaceSetDestinationRectangle",
                "ilm_layerSetSourceRectangle", "ilm_layerSetDestinationRectangle",
                "ilm_commitChanges"}
@@ -100,7 +99,7 @@ def main():
         with tempfile.TemporaryDirectory() as tmp:
             objects = []
             for name in ("a90_projection_desktop_owner.c", "a90_ilm_session.c",
-                         "a90_ilm_geometry.c", "a90_frame_margin.c") + (("a90_desktop_receive_wait.c",) if a.pthread else ()) + (("a90_desktop_receive_adapter.c", "a90_sha256.c") if a.event else ()):
+                         "a90_ilm_geometry.c", "a90_frame_margin.c") + (("a90_desktop_receive_wait.c",) if a.pthread else ()) + (("a90_desktop_receive_adapter.c", "a90_sidebar_status.c", "a90_sha256.c") if a.event else ()):
                 obj = str(Path(tmp) / (name + ".o"))
                 subprocess.run(driver + ["-std=c11", "-O2", "-Wall", "-Wextra",
                                "-Werror", "-fPIC"] + (["-DA90_INTERPOSE", f'-DA90_DESKTOP_SHA256="{desktop_hash}"'] if a.event else []) + ["-c", str(source / name), "-o", obj],

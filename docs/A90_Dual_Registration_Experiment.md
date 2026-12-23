@@ -1,9 +1,9 @@
 # A90 dual-profile registration experiment (offline only)
 
-The Stage 1 candidate and all production generators are unchanged. This
-experiment is an ARM instruction fixture, not an ELF patch generator.
-Do not integrate its hook into a candidate until the recovery-capable
-Stage 1 bench gates in the roadmap pass.
+The AAP producer gate can emit the tested dual-registration hook as an
+offline ARM executable. The default FFC builder still stages the desktop
+companion and HTML5 assets. The dual-profile executable needs the separate
+worker and a recovery-capable bench before vehicle qualification.
 
 ## Exact stock and donor evidence
 
@@ -20,9 +20,10 @@ incorrect. In A90, r2=1 is converted to frame-rate enum 2 at
 0x2b7560–0x2b7568. The two native enum validators accept both profiles.
 The original call result is discarded at 0x160d5c.
 
-The experimental hook preserves the original four-argument stack frame,
-uses the historical framebuffer detector only, and calls the A90
-registration with wide enum 2, horizontal margin 0, vertical margin 240,
+The hook preserves the original four-argument stack frame. It uses the
+historical framebuffer detector and checks desktop readiness through
+the producer gate before calling the A90 registration with wide enum 2,
+horizontal margin 0, vertical margin 240,
 density 174 on a detected 1280x480 panel. Then it tail-calls the original
 small registration with every original argument. It leaves the cached
 resolution member and decoder startup untouched. Unknown/small panel or
@@ -34,14 +35,14 @@ open/ioctl failure executes only the original registration.
 preparation, the experimental ARM instructions, stock registration,
 enum validators, vector append/growth/refcount operations (including
 empty initial vector), and existing accepted-profile resolver under
-Unicorn 2.1.4. The fixture maps the hash-verified original and changes
-the call instruction only in emulated memory. Framebuffer calls,
+Unicorn 2.1.4. The fixture maps the generated candidate plus an exact
+stock control. Framebuffer calls,
 allocation/deletion, protobuf construction and initial object state are
 synthetic. The returned vector is read back from the actual factory
 routine, including density, margins, frame rate and preserved arguments;
 both accepted indexes must resolve to the correct profiles. Stock
-control, configured framebuffer, non-wide dimensions, failed open and
-failed ioctl are covered. No phone negotiation, protobuf serialization,
+control, configured framebuffer, non-wide dimensions, failed open,
+failed ioctl, and a missing desktop endpoint are covered. No phone negotiation, protobuf serialization,
 C++ exception unwinding across the experimental hook, full service
 startup, actual framebuffer discovery, target decoding or display
 routing is established by these tests.
@@ -50,9 +51,12 @@ Reproduce from the repo root:
 
     ETM_ORIGINAL_AAP=/path/to/verified/bcm_aap python -m unittest discover -s tests -p test_a90_dual_registration.py -v
 
-The routine is not called by any production builder. No dual-profile
-ELF or firmware package is produced. Before integration, qualify Stage 1
-on a recovery-capable bench, then qualify the registration lifecycle
+Build the offline executable with:
+
+    python -m tools.patching.build_a90_aap_gate /path/to/verified/bcm_aap /tmp/bcm_aap --dual-profile
+
+Before packaging it, qualify Stage 1 on a recovery-capable bench, then
+qualify the registration lifecycle
 (including exceptions), real panel detection and phone negotiation.
 The accepted-profile and single-crop-owner constraints remain unchanged.
 

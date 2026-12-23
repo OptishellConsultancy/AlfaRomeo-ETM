@@ -41,6 +41,44 @@ A single valid input is not the qualification matrix. Capture wide acceptance, w
 
 ## Performance Pages
 
+The recovered B66 `fs225f/data/HTML5/html/performance/performance.html`
+(SHA-256 `31c21d11647353d76ce5e50709446c2b8c240768d96b5ce2430710d054cae06e`)
+contains the Technical Gauges panel with oil, boost, and torque in that
+order. The oil element uses the `per_OilLevel` localization key, while
+the native handler reads engine oil pressure.
+
+In the matching B66 `hmi_mycar` (SHA-256
+`69db46eeae060c853587ed06c61080553e33f2825767fa6bd28ff97748b5847b`),
+`onEngineOilPressure_update` at `0xaba4c` reads
+`CPxyVehicle::CEngineOilPressure`, `COilPressureSts`, and
+`COilPressureFailSts`. The boost handler at `0xabf34` reads
+`CBoostPressureIndication`. The torque handler at `0xad17c` reads
+`CEngineTorque`. The surveyed A90 `hmi_mycar` exports oil level and
+lacks these pressure and torque proxies. This identifies the Gen 3
+signals to trace through the vehicle service. Their availability,
+units, and values on the receiving A90 still need evidence.
+
+The B66 `CPxyVehicle::init()` registers these read-only vehicle proxy
+functions. The IDs come from the arguments to `initProxyData` for the
+object offsets identified in the constructor.
+
+| Signal | Object offset | Function ID | Registration call |
+|---|---:|---:|---:|
+| Measured engine torque | `0x24f4` | `0x3de` | `0xd8020` |
+| Engine oil pressure | `0x2674` | `0x3e1` | `0xd805c` |
+| Oil pressure fault | `0x27f4` | `0x3e4` | `0xd8098` |
+| Oil pressure status | `0x2874` | `0x3e5` | `0xd80ac` |
+| Boost pressure indication | `0x2b74` | `0x3eb` | `0xd8124` |
+
+The stock A90 vehicle-proxy initializers in MyCar, Phone, Miscellaneous,
+Navigation, Settings, Video, and EcoDrive each register 49 functions.
+None of those tables contains the five B66 IDs above. This is static
+evidence about the clients. The signals available from the vehicle service
+at runtime still need verification. The B66 HTML sets 0–30 psi for boost and 0–600 Nm for torque,
+with L/H endpoints for oil pressure. The A90 view uses those reference
+markings with its own dial styling. The oil readout remains numeric
+pending a verified oil-pressure scale.
+
 B66 contains native performance pages and hmi_mycar handlers for boost (0xabf34), engine torque (0xad17c), torque vector (0xad80c), torque split (0xad8c8), gearbox temperature (0xadb38), water temperature (0xac558), consumption history (0xac7a8). A90 localization entries exist but the performance HTML/JS and corresponding surveyed telemetry proxy symbols do not. A90 hmi_mycar depends on HMI core ABI 25; B66 depends on core/event-handler ABI 30. Do not transplant the executable or fabricate telemetry. Next investigate the vmost interface IDs and available read-only vehicle-service contracts on A90 before developing an independent UI.
 
 ## Next native implementation gate
