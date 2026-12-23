@@ -70,4 +70,4 @@ To generate a standalone browser preview with sample readings and an Android Aut
 python3 tools/verification/preview_a90_hmi.py out/CUSTOM.bin out/CUSTOM_FFC.xml
 ```
 
-[Offline build and test commands](docs/Offline_Build_And_Verification_Workflow.md) · [Engineering notes](docs/README.md) · [Engineering charter](AGENTS.md)
+[Offline build and test commands](docs/Offline_Build_And_Verification_Workflow.md) · [Engineering notes](docs/README.md)
