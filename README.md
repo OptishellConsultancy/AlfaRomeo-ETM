@@ -1,14 +1,22 @@
 # Giorgio ETM — Fullscreen & Performance Edition
 
-![Packaged A90 Technical Dials at 1280×480 showing 486 Nm recorded engine torque. Oil pressure and boost are unavailable.](docs/images/a90-technical-dials-recorded-torque.png)
+**Fullscreen Android Auto**
 
-*Technical Dials from `CUSTOM.bin`, rendered at 1280×480 with the stock A90 QtWebKit engine in WSL. The 486 Nm reading comes from a recorded Giulia 2.0 GME trip. Its log lacks engine oil pressure and the pressure channels needed for gauge boost. [Recording and capture details](docs/A90_Feature_Completion.md#recorded-vehicle-data-capture)*
+![Android Auto navigation and media across the full 1280×480 view, with the Alfa Romeo sidebar hidden.](docs/images/a90-android-auto-fullscreen-preview.png)
 
-A fullscreen Android Auto capture still requires an A90 session with a real phone.
+*Layout reference at the A90’s 1280×480 aspect ratio, cropped from Google’s widescreen demo. The intended result fills the panel with phone projection and hides the Alfa Romeo sidebar. [Google’s widescreen demo](https://blog.google/products-and-platforms/platforms/android/new-ways-to-stay-connected-and-entertained-in-your-car/)*
+
+**Technical Dials**
+
+![Packaged Technical Dials at 1280×480 showing oil pressure, turbo boost, and engine torque with example readings.](docs/images/a90-technical-dials-preview.png)
+
+*The page from `CUSTOM.bin`, rendered with the stock A90 QtWebKit engine in WSL. Example values show all three dials in their populated state. [Recorded-data capture and verification](docs/A90_Feature_Completion.md#recorded-vehicle-data-capture)*
 
 Firmware development for the A90 infotainment unit in a 2018 Alfa Romeo Giulia with an 8.8-inch, 1280×480 display and rotary controller. The project targets native fullscreen Android Auto through the ETM’s own HMI and native Performance Pages backed by vehicle telemetry.
 
 The factory baseline is `090.000.061`. [`090.128.001`](docs/Custom_Release.md) is the planned release identifier. Development is currently offline. Vehicle deployment and qualification are pending.
+
+OEM signing is required for installation. The build, compositor tests, and UI rendering can be verified offline. A head-unit session with a phone and a verified live telemetry source are still needed to qualify both features on the vehicle.
 
 ## What the build contains
 
@@ -59,7 +67,7 @@ QT_QPA_PLATFORM=offscreen python3 tools/verification/capture_a90_performance.py 
   out/CUSTOM.bin out/CUSTOM_FFC.xml build/a90-technical-dials-idle.png
 ```
 
-Add `--obdgraphs-log trip.log --elapsed-ms 414289` to render a snapshot from a compatible trip export. The [README capture procedure](docs/A90_Feature_Completion.md#recorded-vehicle-data-capture) uses the stock ARM QtWebKit libraries.
+Add `--obdgraphs-log trip.log --elapsed-ms 414289` to render a snapshot from a compatible trip export. The [recorded-data capture procedure](docs/A90_Feature_Completion.md#recorded-vehicle-data-capture) uses the stock ARM QtWebKit libraries.
 
 ## Verification
 

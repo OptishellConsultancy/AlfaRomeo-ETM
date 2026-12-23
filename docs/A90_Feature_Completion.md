@@ -132,8 +132,9 @@ suite passed 172 tests, and both Node HMI suites passed. QEMU ran the packaged
 ARM telemetry publisher against the factory A90 libraries. A desktop
 QtWebKit fixture exercised the packaged menu and dial view with its status
 file, covering all three readings, expiry, page exit and re-entry, and EOF.
-That integration test used fixture responses. The README capture below uses
-recorded vehicle data.
+That integration test used fixture responses. The README uses example values
+to show the populated page. The recorded-data capture below uses measured
+torque from a public vehicle log.
 
 Run the host and ARM suites against the artifact produced by the backend.
 Record which behaviors were exercised in software and which were observed
@@ -145,7 +146,7 @@ captures from that run and record its build hash.
 
 ## Recorded vehicle data capture
 
-The README image shows **486 Nm** at 414,289 ms from the first sample in a
+[The recorded-data capture](images/a90-technical-dials-recorded-torque.png) shows **486 Nm** at 414,289 ms from the first sample in a
 public My Giulia recording of a tuned 2.0 GME. The log contains 2,649 measured
 torque samples. It contains a manifold intake pressure channel and lacks
 the measured boost pressure, atmospheric pressure, and oil pressure channels
