@@ -69,6 +69,24 @@ QT_QPA_PLATFORM=offscreen python3 tools/verification/capture_a90_performance.py 
 
 Add `--obdgraphs-log trip.log --elapsed-ms 414289` to render a snapshot from a compatible trip export. The [recorded-data capture procedure](docs/A90_Feature_Completion.md#recorded-vehicle-data-capture) uses the stock ARM QtWebKit libraries.
 
+### Open the stock A90 renderer in a desktop window
+
+On WSLg or Linux with a Wayland session, use `qemu-arm`, the ARM cross-compiler,
+`ziglang`, and Qt 5 development headers. Give the launcher the extracted stock
+root filesystem, the `system` directory from the stock application partition
+`swfl_0000225e`, and the Qt header directory containing `QtWidgets`.
+
+```bash
+bash tools/verification/run_a90_hmi_qemu.sh out/CUSTOM.bin out/CUSTOM_FFC.xml \
+  /path/to/ev_fs /path/to/extracted/system /path/to/qt5-headers
+```
+
+The launcher checks the packaged HMI against the manifest and opens Technical
+Dials at 1280×480 using the stock ARM QtWebKit 5.6.2 libraries. An optional
+sixth argument takes a `snapshot.json` from the recorded-data workflow. Close
+the window to exit. The launcher emulates the rendering process. A full ETM
+boot, factory services, and phone projection are outside this desktop run.
+
 ## Verification
 
 Run the Python test suite and the GStreamer software projection fixture from the repository root:

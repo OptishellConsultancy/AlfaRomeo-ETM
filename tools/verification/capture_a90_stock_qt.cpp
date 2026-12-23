@@ -6,18 +6,21 @@
 #include <QtWebKitWidgets/QWebFrame>
 #include <QtWebKitWidgets/QWebView>
 #include <cstdio>
+#include <cstring>
 #include <unistd.h>
 
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
     if (argc != 3 && argc != 4) {
-        std::fprintf(stderr, "usage: %s PAGE_HTML OUTPUT_PNG [SNAPSHOT_JSON]\n", argv[0]);
+        std::fprintf(stderr, "usage: %s PAGE_HTML OUTPUT_PNG|--window [SNAPSHOT_JSON]\n", argv[0]);
         return 2;
     }
+    const bool interactive = std::strcmp(argv[2], "--window") == 0;
 
     QWebView view;
-    view.resize(1280, 480);
+    view.setWindowTitle(QString::fromLatin1("A90 Technical Dials - ARM QtWebKit (QEMU)"));
+    view.setFixedSize(1280, 480);
     view.show();
     view.load(QUrl::fromLocalFile(QString::fromUtf8(argv[1])));
     QWebFrame *frame = view.page()->mainFrame();
@@ -55,6 +58,10 @@ int main(int argc, char **argv)
         "['oil-pressure','boost-pressure','engine-torque'].map(function (id) {"
         "return document.getElementById(id).textContent;}).join(', ')")).toString().toUtf8();
     std::printf("Qt %s | %s\n", qVersion(), readings.constData());
+    std::fflush(stdout);
+    if (interactive)
+        return app.exec();
+
     const QPixmap image = view.grab();
     if (image.width() != 1280 || image.height() != 480 ||
         !image.save(QString::fromUtf8(argv[2]), "PNG")) {
