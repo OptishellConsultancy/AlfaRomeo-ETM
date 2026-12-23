@@ -53,8 +53,8 @@ publisher. Missing or expired readings display **Unavailable**. Pass `null`
 on disconnect or vehicle change. The existing candidate decoders cover oil
 temperature, raw pressure and battery voltage. The FFC build stages the view
 under **Car → Performance**, with the factory page manager handling entry and
-Back. The view is unloaded when leaving the page. Live sources for all three
-Technical Dials and the telemetry publisher remain open.
+Back. The view is unloaded when leaving the page. The bench build includes
+the telemetry publisher. The live A90 acquisition source remains open.
 
 The [2.0 GME decoder](../tools/native/a90_gme_performance.c) handles candidate
 PCM oil pressure and absolute boost, PCM atmospheric pressure, and TCM
@@ -69,8 +69,8 @@ oil level. The extracted `hmi_mycar` exposes the matching oil-level
 VMOST proxy. The surveyed A90 binaries and HTML5 interfaces did not yield
 the three pressure and torque contracts. An A90-side vehicle-service trace
 or a verified read-only diagnostic transport is needed to tie the decoder
-to live measurements. The existing display remains unavailable without
-a publisher.
+to live measurements. The page shows unavailable values when the publisher
+has no fresh readings.
 
 The stock root filesystem's `demdbusserver` exposes diagnostics event
 status calls on `org.autosar.diagnostics.ddbser.demfw`. Those calls report

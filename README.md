@@ -1,8 +1,10 @@
 # Giorgio ETM — Fullscreen & Performance Edition
 
-![Packaged A90 Technical Dials at 1280×480. Oil pressure, boost and torque all show Unavailable.](docs/images/a90-technical-dials-idle.png)
+![Packaged A90 Technical Dials at 1280×480 showing 486 Nm recorded engine torque. Oil pressure and boost are unavailable.](docs/images/a90-technical-dials-recorded-torque.png)
 
-*Technical Dials from `CUSTOM.bin`, rendered in QtWebKit at 1280×480 with no vehicle connected. A fullscreen Android Auto capture requires an A90 session with a real phone.*
+*Technical Dials from `CUSTOM.bin`, rendered at 1280×480 with the stock A90 QtWebKit engine in WSL. The 486 Nm reading comes from a recorded Giulia 2.0 GME trip. Its log lacks engine oil pressure and the pressure channels needed for gauge boost. [Recording and capture details](docs/A90_Feature_Completion.md#recorded-vehicle-data-capture)*
+
+A fullscreen Android Auto capture still requires an A90 session with a real phone.
 
 Firmware development for the A90 infotainment unit in a 2018 Alfa Romeo Giulia with an 8.8-inch, 1280×480 display and rotary controller. The project targets native fullscreen Android Auto through the ETM’s own HMI and native Performance Pages backed by vehicle telemetry.
 
@@ -50,12 +52,14 @@ preview lets you feed and pause mock Performance readings, switch projection
 sizes and exercise the Android Auto sidebar during interruptions. It uses a
 test pattern for phone video and runs without the native ETM services.
 
-To reproduce the README image in WSL or Linux with PyQt5 QtWebKit installed, render the packaged view directly:
+To render the packaged view in WSL or Linux with PyQt5 QtWebKit installed:
 
 ```bash
 QT_QPA_PLATFORM=offscreen python3 tools/verification/capture_a90_performance.py \
   out/CUSTOM.bin out/CUSTOM_FFC.xml build/a90-technical-dials-idle.png
 ```
+
+Add `--obdgraphs-log trip.log --elapsed-ms 414289` to render a snapshot from a compatible trip export. The [README capture procedure](docs/A90_Feature_Completion.md#recorded-vehicle-data-capture) uses the stock ARM QtWebKit libraries.
 
 ## Verification
 

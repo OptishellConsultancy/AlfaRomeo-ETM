@@ -1,9 +1,11 @@
 """Read a validated display snapshot from a 2.0 GME ObdGraphs trip export."""
 
 from bisect import bisect_right
+import argparse
 import gzip
 import json
 import math
+from pathlib import Path
 
 
 # ObdMetrics 6fced6dc giulia_2.0_gme.json. The export contains decoded units.
@@ -64,3 +66,15 @@ def snapshot(source, elapsed_ms, max_age_ms):
             "remainingMs": min(pressure["remainingMs"], atmosphere["remainingMs"]),
         }
     return {"oilPressurePsi": oil, "boostPressurePsi": boost, "engineTorqueNm": torque}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("export", type=Path)
+    parser.add_argument("elapsed_ms", type=int, help="time since the first record in the trip")
+    parser.add_argument("max_age_ms", type=int, help="maximum age of each reading")
+    args = parser.parse_args()
+    try:
+        print(json.dumps(snapshot(args.export, args.elapsed_ms, args.max_age_ms)))
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        parser.exit(1, f"Cannot read trip snapshot: {error}\n")
