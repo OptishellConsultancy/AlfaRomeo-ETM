@@ -1,18 +1,5 @@
 # Giorgio ETM — Fullscreen & Performance Edition
 
-## Desktop previews
-
-Captured in a desktop browser using HTML5 assets extracted from the A90
-firmware candidate. The inputs shown here are simulated. [Run the preview](#desktop-preview)
-
-**Performance Pages.** The packaged 1280×480 view with mock oil pressure, boost and torque.
-
-![Packaged A90 Performance view showing mock readings of 49.3 psi oil pressure, 13.8 psi boost and 156 Nm torque](docs/images/a90-performance-desktop.png)
-
-**Android Auto sidebar.** Factory fallback and the sidebar response to a mock fullscreen decision. A test pattern substitutes for phone video.
-
-![Android Auto sidebar desktop preview comparing 800-pixel fallback with the mock 1280-pixel fullscreen decision](docs/images/a90-android-auto-sidebar-desktop.png)
-
 Firmware development for the A90 infotainment unit in a 2018 Alfa Romeo Giulia with an 8.8-inch, 1280×480 display and rotary controller. The project targets native fullscreen Android Auto through the ETM’s own HMI and native Performance Pages backed by vehicle telemetry.
 
 The factory baseline is `090.000.061`. [`090.128.001`](docs/Custom_Release.md) is the planned release identifier. Development is currently offline. Vehicle deployment and qualification are pending.
