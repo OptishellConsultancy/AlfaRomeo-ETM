@@ -6,7 +6,7 @@ car accepts through the *legitimate* integrity mechanism). Everything here
 is external claim or prior art, recorded as research notes only. Forum and
 unofficial claims are flagged; none is target-verified in this repo.
 
-Scope reminder (AGENTS.md): no integrity bypass. The purpose of this log
+Scope reminder: no integrity bypass. The purpose of this log
 is to find whether a *legitimate* signing/acceptance path exists, and to
 reuse prior extraction/format work — not to forge or defeat the signature.
 
@@ -58,7 +58,7 @@ below are searched for the latter, and for reusable format tooling.
 4. **Root access, where it exists, is a separate exploit.** The uConnect
    root threads achieve a shell via their own vulnerability; that is not
    the same as producing an OEM-accepted signed update, and pursuing it
-   would be the integrity bypass AGENTS.md forbids.
+   would be an integrity bypass, out of scope here.
 
 ## Access layers — what each control actually gates
 
@@ -106,4 +106,4 @@ Where the SGW bypass *is* genuinely useful for this project:
 Forging the RSA-2048 signature, extracting/guessing the OEM private key,
 exploiting the head unit's verifier to accept unsigned manifests, or
 direct eMMC/JTAG reflash to bypass the updater. These defeat the integrity
-mechanism and are out of scope per AGENTS.md.
+mechanism and are out of scope here.

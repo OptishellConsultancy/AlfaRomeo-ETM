@@ -12,7 +12,7 @@ container — not just the previously-extracted HMI rootfs — and records the
 method so the negative result is auditable rather than assumed.
 
 All analysis is offline, read-only, against the hash-verified reference. No
-signing, forging, or on-device action was performed or attempted (AGENTS.md).
+signing, forging, or on-device action was performed or attempted.
 
 ## A. Method (reproducible)
 
@@ -35,8 +35,8 @@ signing, forging, or on-device action was performed or attempted (AGENTS.md).
    disassembly (A10, D4) names as the signature-verification call path:
    `libdsec.so.2.0.3`, `/usr/sbin/sig-verify`, `/usr/bin/FlashingHmi`,
    `libvmostpluginimc.so.1`, `vmostd` — for `key|cert|fca|marelli|modulus|pem|rsa`.
-5. One public-source check (AGENTS.md "investigate community implementations
-   before declaring infeasibility"): web search for the container format name
+5. One public-source check ("investigate community implementations before
+   declaring infeasibility"): web search for the container format name
    (`MM-SIGNED-FFC`) together with Magneti Marelli / Alfa Romeo / RSA
    certificate. No result names this format, this ECU, or its key; Magneti
    Marelli appears in NIST's CAVP database only as the vendor of an unrelated
@@ -109,7 +109,7 @@ signing, forging, or on-device action was performed or attempted (AGENTS.md).
   is not the RSA signature and was never claimed to be.)
 
 **This is a negative result, reached by exhaustive search, not a declaration
-of infeasibility reached by assumption** (AGENTS.md's standard): every byte of
+of infeasibility reached by assumption**: every byte of
 every block of the reference container, plus the specific binaries the
 disassembly names as the verification call path, were checked, and the
 method's own false positives were individually run to ground.
@@ -120,9 +120,8 @@ method's own false positives were individually run to ground.
   artifact that could carry this key and has not been examined, because it is
   a separate ECU/image not included in `GIORGIO_L1_19163A.090_000_061.bin`.
   Obtaining and analyzing that image (if it can be extracted similarly,
-  offline, from owned hardware) is the direct next step and is itself
-  authorized under AGENTS.md (firmware/binary analysis of one's own vehicle's
-  components).
+  offline, from owned hardware) is the direct next step — ordinary
+  firmware/binary analysis of one's own vehicle's components.
 - **An OEM/dealer-channel provenance record** (e.g. a type-approval filing,
   supplier PKI disclosure, or FCA/Stellantis signing-CA publication) might
   independently publish the public certificate without requiring extraction

@@ -13,3 +13,29 @@ Static evidence from ELF symbols, initialized sections and ARM disassembly:
 - All three uwords are bounded 0..4095; slope 0..255.
 
 These are native object offsets, not wire offsets. Physical scaling, subscription ownership, runtime availability and transport framing remain unqualified. Do not display raw counts as physical units or enable new vehicle requests based on this evidence alone.
+
+## Tier-1 gyro feed: plumbing built, acquisition pending
+
+- `tools/native/a90_gyro_native.h/.c` decode these offsets and track
+  per-field freshness; `tools/verification/a90_gyro_replay.c` replays a
+  `TIMESTAMP_MS HEX26` trace and can `--publish` the resulting
+  `lateralG`/`longitudinalG`/`yawRate`/`slope` snapshot to the HMI's status
+  directory, same atomic-replace mechanism as the Tier-2 UDS module.
+- `tools/hmi/a90-performance-menu.js` and `tools/hmi/performance.js` consume
+  that schema end to end (unit/integration-tested in
+  `tests/test_a90_performance_page.js` and `tests/test_a90_gyro_native.py`).
+- The byte **offsets above are confirmed** by ARM disassembly. The
+  **physical scale is a placeholder** (center=2048 for the three 12-bit
+  fields, 128 for the 8-bit slope field; full-scale ±1.5 g / ±180°/s / ±50%,
+  typical automotive ESP sensor ranges, not a vehicle-specific calibration).
+  Never present its output as a measurement.
+- **No live acquisition path exists.** These are native C++ object fields
+  inside the `hmi_mycar` process, not a wire message, so getting real bytes
+  needs an interposer hook (vtable decoder slot 0x4228c) analogous to the
+  fullscreen companion's `LD_PRELOAD` hook into `hmi_desktop_manager`.
+  `hmi_mycar` is **not present** in the current firmware extraction
+  (`~/etm-root-extract/1115420030/ev_fs`), so that hook cannot yet be built
+  or verified. Next step if resumed: locate/extract the partition or
+  firmware image containing `hmi_mycar`, disassemble the decoder for
+  calling convention, and build+verify the interposer via Unicorn emulation
+  before wiring anything to a live vehicle.

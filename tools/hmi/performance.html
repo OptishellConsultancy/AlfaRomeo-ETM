@@ -3,41 +3,88 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Performance</title>
+    <title>VELOCE//OVERDRIVE</title>
     <link rel="stylesheet" href="performance.css">
 </head>
 <body>
-    <main>
-        <h1>Technical Dials</h1>
-        <dl class="readouts">
-            <div class="readout">
-                <dt>Engine oil pressure</dt>
-                <dd class="dial">
-                    <span class="reading" id="oil-pressure">Unavailable</span>
-                    <span class="unit" id="oil-pressure-unit" hidden>psi</span>
-                    <div class="dial-limits" aria-hidden="true"><span>L</span><span>H</span></div>
-                </dd>
+    <div class="stage" id="stage">
+        <div class="grid-bg" aria-hidden="true"></div>
+        <div class="hazard hazard-top" aria-hidden="true"></div>
+
+        <header class="hud-head">
+            <!-- Panel name: change the text inside .callsign-txt to rename the display. -->
+            <h1 class="callsign"><span class="callsign-txt"><span class="chev">&#9656;</span>VELOCE<span class="slash">//</span>OVERDRIVE</span></h1>
+            <div class="sysline">
+                <span class="status-pill" id="engine-status"><span>SYS OFFLINE</span></span>
+                <span class="tag">PERF.SYS v2</span>
             </div>
-            <div class="readout">
-                <dt>Turbo boost</dt>
-                <dd class="dial">
-                    <span class="reading" id="boost-pressure">Unavailable</span>
-                    <span class="unit" id="boost-pressure-unit" hidden>psi</span>
-                    <div class="needle" id="boost-pressure-scale" aria-hidden="true" hidden><span></span></div>
-                    <div class="dial-limits" aria-hidden="true"><span>0</span><span>30</span></div>
-                </dd>
+        </header>
+
+        <!-- OVERHEAT alarm: revealed when the gyro feed is live and G-load heats the core into the red -->
+        <div class="overheat-banner" id="overheat-banner" aria-hidden="true">
+            <span>&#9888; CORE OVERHEAT</span><span>G-LOAD CRITICAL</span><span>CORE OVERHEAT &#9888;</span>
+        </div>
+
+        <!-- LEFT: speed + gear -->
+        <section class="zone zone-speed">
+            <div class="speed-wrap">
+                <span class="reading speed" id="speed">--</span>
+                <span class="speed-unit">KM/H</span>
             </div>
-            <div class="readout">
-                <dt>Engine torque</dt>
-                <dd class="dial">
-                    <span class="reading" id="engine-torque">Unavailable</span>
-                    <span class="unit" id="engine-torque-unit" hidden>Nm</span>
-                    <div class="needle" id="engine-torque-scale" aria-hidden="true" hidden><span></span></div>
-                    <div class="dial-limits" aria-hidden="true"><span>0</span><span>600</span></div>
-                </dd>
+            <div class="gear-wrap">
+                <span class="gear-label">GEAR</span>
+                <span class="reading gear" id="gear">-</span>
             </div>
-        </dl>
-    </main>
+        </section>
+
+        <!-- CENTER: G-force meter + core-temp gauge -->
+        <section class="zone zone-g">
+            <div class="panel-title">G-FORCE</div>
+            <canvas id="gmeter" width="280" height="280"></canvas>
+            <div class="g-readouts">
+                <div class="g-rd"><span class="g-k">LAT</span><span class="reading g-v" id="lateral-g">--</span><span class="g-u">g</span></div>
+                <div class="g-rd"><span class="g-k">LON</span><span class="reading g-v" id="longitudinal-g">--</span><span class="g-u">g</span></div>
+            </div>
+            <div class="g-sub">
+                <div class="g-rd small"><span class="g-k">YAW</span><span class="reading g-v" id="yaw-rate">--</span><span class="g-u">&deg;/s</span></div>
+                <div class="g-rd small"><span class="g-k">SLOPE</span><span class="reading g-v" id="slope">--</span><span class="g-u">%</span></div>
+            </div>
+            <div class="heat">
+                <span class="heat-k">CORE TEMP</span>
+                <div class="heat-track"><span class="heat-fill" id="heat-fill"></span></div>
+                <span class="heat-v" id="heat-v">--<small>&deg;C</small></span>
+            </div>
+        </section>
+
+        <!-- RIGHT: stat tiles -->
+        <section class="zone zone-tiles">
+            <div class="tile" id="tile-fuel">
+                <span class="tile-k">FUEL</span>
+                <div class="bar"><span class="bar-fill" id="fuel-bar"></span></div>
+                <span class="reading tile-v" id="fuel">--<small>%</small></span>
+            </div>
+            <div class="tile" id="tile-oil">
+                <span class="tile-k">OIL LEVEL</span>
+                <div class="bar"><span class="bar-fill" id="oil-bar"></span></div>
+                <span class="reading tile-v" id="oil-level">--<small>%</small></span>
+            </div>
+            <div class="tile tile-row">
+                <div class="tile-half">
+                    <span class="tile-k">AMBIENT</span>
+                    <span class="reading tile-v" id="ambient-temp">--<small>&deg;C</small></span>
+                </div>
+                <div class="tile-half odo">
+                    <span class="tile-k">ODO</span>
+                    <span class="reading tile-v odo-mi" id="odometer">------<small>mi</small></span>
+                    <span class="odo-km" id="odometer-km">------ km</span>
+                </div>
+            </div>
+        </section>
+
+        <div class="heat-glow" id="heat-glow" aria-hidden="true"></div>
+        <div class="scanlines" aria-hidden="true"></div>
+        <div class="vignette" aria-hidden="true"></div>
+    </div>
     <script src="performance.js"></script>
 </body>
 </html>

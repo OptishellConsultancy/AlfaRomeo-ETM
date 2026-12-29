@@ -27,7 +27,7 @@ D4). It is an **unauthenticated candidate**, not an installable release.
 | Pipeline code | `tools/extraction/ffc_container.py` (parse/verify) + `tools/extraction/ffc_repack.py` (repack) |
 
 Everything runs offline (WSL). The stock `.bin`, the rebuilt `CUSTOM.bin`, and
-the test keys are kept **out of Git** (proprietary / per AGENTS.md).
+the test keys are kept **out of Git** (proprietary).
 
 ## Stages
 
@@ -166,4 +166,4 @@ The durable pieces are `tools/extraction/{ffc_container,ffc_repack,ffc_sign}.py`
 and `tools/packaging/{build_custom_ffc.sh,Makefile,ffc_build_gui.py}`. Keep the
 stock firmware and all build outputs (CUSTOM.bin, keys) outside Git. Nothing here
 forges, defeats, or bypasses a signature — the pipeline stops at the signature and
-uses only self-generated test keys for validation (AGENTS.md).
+uses only self-generated test keys for validation.

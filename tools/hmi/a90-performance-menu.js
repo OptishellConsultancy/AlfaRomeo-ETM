@@ -59,9 +59,10 @@
                 return;
             }
             page.render({
-                oilPressurePsi: freshReading(readings.oilPressurePsi, age),
-                boostPressurePsi: freshReading(readings.boostPressurePsi, age),
-                engineTorqueNm: freshReading(readings.engineTorqueNm, age)
+                lateralG: freshReading(readings.lateralG, age),
+                longitudinalG: freshReading(readings.longitudinalG, age),
+                yawRate: freshReading(readings.yawRate, age),
+                slope: freshReading(readings.slope, age)
             });
         };
         try {

@@ -8,7 +8,7 @@
 # which no owner route exists; this script therefore never yields an installable
 # release. See docs/A90_FFC_Repack_Pipeline.md.
 #
-# Nothing here forges, defeats, or bypasses a signature (AGENTS.md).
+# Nothing here forges, defeats, or bypasses a signature.
 #
 # Requires (WSL/Linux): python3 + lxml, e2fsprogs (debugfs/e2fsck), gzip.
 set -euo pipefail
@@ -70,8 +70,8 @@ if [[ -n "$A90_RUNTIME_ROOT" ]]; then
     telemetry="$overlay_work/a90_gme_telemetry"
     python3 -m ziglang cc -target arm-linux-gnueabihf.2.23 -mcpu=cortex_a9 \
       -std=c11 -O2 -Wall -Wextra -Werror -I"$native_tools" -o "$telemetry" \
-      "${TOOLS%/*}/verification/a90_gme_replay.c" \
-      "$native_tools/a90_gme_performance.c" "$native_tools/a90_sidebar_status.c"
+      "${TOOLS%/*}/verification/a90_gyro_replay.c" \
+      "$native_tools/a90_gyro_native.c" "$native_tools/a90_sidebar_status.c"
 fi
 python3 "$HMI_TOOLS/stage_a90_sidebar.py" "$overlay_work/stock-index.html" \
   "$overlay_work/overlay" "${hmi_flags[@]}"

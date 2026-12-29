@@ -48,6 +48,14 @@ performance-replay: ../../build/host/a90_gme_replay
 	mkdir -p $(@D)
 	$(HOST_CC) -std=c11 -O2 -Wall -Wextra -Werror -I. -o $@ $(filter %.c,$^)
 
+gyro-replay: ../../build/host/a90_gyro_replay
+
+../../build/host/a90_gyro_replay: ../verification/a90_gyro_replay.c a90_gyro_native.c \
+                               a90_sidebar_status.c a90_sidebar_status.h \
+                               a90_gyro_native.h a90_performance_sample.h a90_performance_decode.h
+	mkdir -p $(@D)
+	$(HOST_CC) -std=c11 -O2 -Wall -Wextra -Werror -I. -o $@ $(filter %.c,$^)
+
 $(BUILDDIR)/liba90_fullscreen.so.1: $(OBJECTS) Makefile
 	$(CC) $(LDFLAGS) -o $@ $(OBJECTS) $(LIBS)
 	$(CROSS_COMPILE)nm -D --undefined-only $@ | awk '$$NF ~ /^(gst_|g_async_queue_|h264Streaming|_ZN14h264_streaming)/ { print "Unexpected desktop import: " $$NF; failed = 1 } END { exit failed }'
@@ -70,4 +78,4 @@ symbols: $(BUILDDIR)/liba90_fullscreen.so.1
 -include $(OBJECTS:.o=.d)
 
 .DELETE_ON_ERROR:
-.PHONY: all clean symbols performance-replay
+.PHONY: all clean symbols performance-replay gyro-replay

@@ -125,7 +125,7 @@ by the OEM, not embedded). The on-device updater **enforces** it (disassembly of
   clearly labelled bench-only.
 - Producing an **installable** release requires a legitimate OEM/dealer signing
   route. Forging the signature, using an unauthorized key, or relying on a
-  verification flaw are all out of bounds (AGENTS.md) and are not pursued.
+  verification flaw are all out of bounds and are not pursued.
 
 ## Stage 6 — Verification
 

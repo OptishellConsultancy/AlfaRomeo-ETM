@@ -6,7 +6,7 @@ placeholder: it writes a real enveloped RSA-SHA256 XML-DSig into the manifest's
 
 IMPORTANT — what this is and is not:
   * It is an offline *pipeline-validation* tool. Supply a SELF-GENERATED TEST
-    key (see `--gen-test-key`). AGENTS.md permits test keys for this purpose.
+    key (see `--gen-test-key`). Test keys are permitted for this purpose.
   * It does NOT make a build the vehicle will accept. The ETM trusts only the
     OEM public key, which is in the device; a test-key signature self-verifies
     here but is rejected on-device. There is no owner route to the OEM key, so

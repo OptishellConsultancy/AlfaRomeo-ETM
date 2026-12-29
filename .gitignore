@@ -20,3 +20,4 @@ __pycache__/
 *.key
 CUSTOM*.xml
 CUSTOM*.bin
+/.handoff/

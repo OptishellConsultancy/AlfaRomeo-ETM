@@ -26,7 +26,7 @@ negotiation or buffer size.
 
 Ordered by value and by what evidence each needs. "Offline" = host +
 QEMU-ARM against verified libraries. "Bench" = needs a recovery-capable
-unit (authorization + recovery required by AGENTS.md).
+unit (authorization + recovery required).
 
 ### B1. Decoded-frame margin proof  *(offline; keystone)*  — DONE
 `a90_frame_margin_verify` proves, from the captured decoded pixels alone,

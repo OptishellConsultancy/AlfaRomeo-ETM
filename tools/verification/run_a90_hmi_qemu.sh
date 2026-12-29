@@ -22,7 +22,7 @@ if [[ $# -eq 0 || ( $# -eq 2 && "$1" == --windows-folder ) ]]; then
     if [[ $# -eq 2 ]]; then
         candidate=$(wslpath -a "$2") || die "Cannot open the Windows build folder: $2"
     else
-        for folder in "$repo/out" "$repo/build/a90-telemetry-bench"; do
+        for folder in "$HOME/a90-etm-build/out" "$repo/build/full-candidate" "$repo/out" "$repo/build/a90-telemetry-bench"; do
             [[ -f "$folder/CUSTOM.bin" && -f "$folder/CUSTOM_FFC.xml" ]] || continue
             if [[ -z "$candidate" || "$folder/CUSTOM.bin" -nt "$candidate/CUSTOM.bin" ]]; then
                 candidate=$folder

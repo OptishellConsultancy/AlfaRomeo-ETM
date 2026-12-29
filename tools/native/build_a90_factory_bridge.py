@@ -105,15 +105,19 @@ def main():
                   "-target", "arm-linux-gnueabihf.2.23", "-mcpu=cortex_a9"]
         with tempfile.TemporaryDirectory() as tmp:
             objects = []
-            sources = ["a90_factory_bridge.c", "a90_stream_reconfigure.c"]
+            # a90_eabi_support.c defines a hidden __aeabi_uidiv so the Cortex-A9
+            # software-division helper resolves inside the DSO (libgcc is not linked).
+            sources = ["a90_factory_bridge.c", "a90_stream_reconfigure.c", "a90_eabi_support.c"]
             defines = []
             if a.ipc_libc:
                 sources += ["a90_projection_registration.c", "a90_decoded_buffer.c", "a90_frame_margin.c"]
                 defines.append("-DA90_DECODED_IPC")
             for name in sources:
                 obj = str(Path(tmp) / (name + ".o"))
-                subprocess.run(driver + ["-std=c11", "-O2", "-Wall", "-Wextra",
-                               "-Werror", "-fPIC", *defines, "-c", str(source / name), "-o", obj],
+                subprocess.run(driver + ["-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-fPIC",
+                               # No .ARM.exidx unwind tables -> no __aeabi_unwind_cpp_pr0/1 imports.
+                               "-fno-unwind-tables", "-fno-asynchronous-unwind-tables",
+                               *defines, "-c", str(source / name), "-o", obj],
                                check=True)
                 objects.append(obj)
             subprocess.run(driver + ["-shared", "-nostdlib", "-Wl,--allow-shlib-undefined",

@@ -233,7 +233,7 @@ companion is blocked only by the *install* path. A legitimate way to write the
 owner's own eMMC (physical access, or ISP/in-system pads — unverified whether
 this board exposes them) would place and run the companion without defeating
 any signature. Forging the FFC/HAB signature, patching the bootloader to skip
-a check, or exploiting a verification flaw remain out of scope (AGENTS.md) and
+a check, or exploiting a verification flaw remain out of scope and
 are **not** required by this finding.
 
 Artifacts (kept outside Git, under the firmware extraction dir / WSL
@@ -324,5 +324,5 @@ one.
 
 Obtaining root by exploit, remounting/writing the signed eMMC to run
 unsigned code, and defeating any secure-boot chain found in the bootloader.
-These are integrity bypasses (AGENTS.md). This document stops at
+These are integrity bypasses. This document stops at
 characterizing the control.

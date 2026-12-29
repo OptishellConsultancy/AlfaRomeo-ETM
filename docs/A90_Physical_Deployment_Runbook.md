@@ -15,9 +15,8 @@ until a confirmed boot as a plan, not a proven result.
 bypassed anywhere in this procedure. The factory FFC RSA-2048 signature
 gates the *USB installer path*, which this procedure does not use — the
 eMMC is written directly, as the owner editing their own storage. The
-factory authentication mechanisms are left intact. This is consistent with
-AGENTS.md: no third-party signature is defeated and no unauthorized key is
-used.
+factory authentication mechanisms are left intact: no third-party signature
+is defeated and no unauthorized key is used.
 
 ---
 

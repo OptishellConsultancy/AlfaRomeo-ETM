@@ -14,6 +14,16 @@ An offline firmware project for the 2018 Alfa Romeo Giulia A90 head unit with th
 
 *The page from `CUSTOM.bin`, rendered with the stock A90 graphics libraries and populated with example readings. [Recorded-data verification](docs/A90_Feature_Completion.md#recorded-vehicle-data-capture)*
 
+**Performance HUD — VELOCE//OVERDRIVE**
+
+![Cyberpunk yellow performance HUD at 1280×480: large speed and gear, a live G-force meter, fuel and oil-level bars, ambient temperature, odometer, and a gyro-driven core-temperature gauge.](docs/images/a90-performance-hud-preview.png)
+
+*Cyberpunk-2077 styling over the Tier-1 signals the ETM already receives through `CPxyVehicle`/VMOST — speed, gear, lateral/longitudinal G, yaw, slope, fuel, oil level, ambient temperature and odometer. [Available-data tiers](docs/A90_Feature_Completion.md)*
+
+![The same HUD in its OVERHEAT state: red alarm banner, red G-meter, and a core temperature of 141 °C after sustained high G-load.](docs/images/a90-performance-hud-overheat.png)
+
+*OVERHEAT alarm. Sustained lateral/longitudinal G heats the core past threshold and flips the HUD red — heat builds only while the gyro feed is live and registering real G, so the red state also confirms the accelerometer signal is working. The page self-demos when opened without a publisher; live wiring of the Tier-1 feed to the on-device publisher is still pending.*
+
 ## Preview on Windows
 
 1. Build `CUSTOM.bin` and `CUSTOM_FFC.xml` with `build.bat`, or keep an existing pair together in one folder.
@@ -45,10 +55,10 @@ The launcher uses the installed Qt 5 headers or a local header directory linked 
 ## Build a candidate
 
 1. In WSL, run `make -C tools/native` to build the companion library.
-2. In Windows, open [`build.bat`](build.bat). Select the stock `090.000.061` firmware, its matching manifest, and `build/arm/liba90_fullscreen.so.1`.
-3. Supply the extracted `ev_fs` directory under **A90 runtime root (optional projection bench)** to include the Android Auto worker. Choose an output folder and click **Build**.
+2. In Windows, open [`build.bat`](build.bat). The GUI looks for the stock `090.000.061` firmware and matching `ETM_FFC.xml` together in `build/firmware/ffc-roundtrip` or `D:\Firmware\ETM`. It also looks for `build/arm/liba90_fullscreen.so.1`. Use the browse buttons if any required field is empty.
+3. The GUI fills **A90 runtime root (optional projection bench)** from the preview's `build/a90-preview/ev_fs` link when available. Choose an extracted `ev_fs` directory manually if needed. This field enables the Android Auto worker and performance-telemetry publisher. Clear it for a build without those features, then click **Build**.
 
-The build produces `CUSTOM.bin` and `CUSTOM_FFC.xml`. **Build + Sign** can apply a test key for offline checks. **Vehicle installation requires OEM signing.** [Build and verification details](docs/A90_Feature_Completion.md#build-and-inspect-the-offline-candidate)
+The build runs on the native WSL filesystem: the **Output folder** defaults to `~/a90-etm-build/out`, and any firmware you pick from a Windows drive is staged to native ext4 first. This keeps the large repack reads and writes off the Windows drive (`/mnt/…`), which otherwise fail with an out-of-memory error under Windows host-memory pressure — so the build completes regardless of free memory, and re-runs reuse the staged stock image. The result, `CUSTOM.bin` and `CUSTOM_FFC.xml`, appears there — reachable from Windows Explorer at `\\wsl.localhost\Ubuntu\home\<you>\a90-etm-build\out\` — and `preview.bat` finds it automatically. **Build + Sign** can apply a test key for offline checks. **Vehicle installation requires OEM signing.** [Build and verification details](docs/A90_Feature_Completion.md#build-and-inspect-the-offline-candidate)
 
 ## What’s verified
 

@@ -14,7 +14,7 @@ Companion SHA-256: 78734dad4f692662792f61e41ba0a3d5a6494697dba8fcc93311017500b5e
 No factory desktop hook or hardware qualification established.
 
 ## Execution mandate
-Read AGENTS.md and relevant specifications. Verify current HEAD, preserve local changes and use only authorized development branch. Implement actual source, compile, test and commit meaningful increments. Continue to next unblocked task. Do not replace implementation with planning. Do not deploy, bypass integrity checks, commit proprietary firmware, or weaken admission checks.
+Read relevant specifications. Verify current HEAD, preserve local changes and use only authorized development branch. Implement actual source, compile, test and commit meaningful increments. Continue to next unblocked task. Do not replace implementation with planning. Do not deploy, bypass integrity checks, commit proprietary firmware, or weaken admission checks.
 
 ## Remaining backlog
 1. Verify original desktop dispatcher and receive timeout semantics. Reopen original disassembly; historical addresses are leads, not verified patch instructions. In particular verify semaphore ABI, null-message handling and whether Body returns or is reinvoked. Do not assume bounded wait is safe.

@@ -6,13 +6,12 @@ be delivered as an **installable** ETM patch, using
 `7ef17228…`) and its manifest `ETM_FFC.xml` as the reference artifact.
 
 All analysis is offline against the hash-verified reference on `D:\Firmware\ETM`
-(backup) and `E:\` (USB). Original firmware and manifest were not modified
-(AGENTS.md). No vehicle flash was performed.
+(backup) and `E:\` (USB). Original firmware and manifest were not modified.
+No vehicle flash was performed.
 
 This write-up separates **verified facts** (reproduced here, with the command),
 **deductions** (sound inferences from those facts), **assumptions** (working
-beliefs not yet proven), and **open questions** (unresolved), per the
-engineering method in AGENTS.md.
+beliefs not yet proven), and **open questions** (unresolved).
 
 ---
 
@@ -162,10 +161,10 @@ only routes past the seal are:
 
 - **The OEM private key** — not available, not derivable.
 - **Forging the RSA-2048 signature** — cryptographically infeasible, and
-  excluded by AGENTS.md.
+  out of scope regardless.
 - **Relying on a verification flaw** (an updater that skips/mis-handles the
-  signature) — *even if* D2 turned up such a gap, AGENTS.md excludes relying on
-  it to run unsigned code on the vehicle.
+  signature) — *even if* D2 turned up such a gap, relying on it to run
+  unsigned code on the vehicle is out of scope regardless.
 
 So the project does **not** depend on an inference about enforcement — it is now
 confirmed — but neither does it rely on finding a gap in it. It declines the two
